@@ -1,0 +1,1423 @@
+"use client";
+import { useState, useEffect, useRef, useCallback, Component } from "react";
+import { useUser, SignInButton, UserButton } from "@clerk/nextjs";
+
+// ─── ERROR BOUNDARY ───
+class ScannerErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(err, info) {
+    console.error("[Scanner] Uncaught error:", err, info?.componentStack);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ minHeight: "100vh", background: "#050A12", display: "flex", alignItems: "center", justifyContent: "center", padding: "40px" }}>
+          <div style={{ textAlign: "center", maxWidth: "420px" }}>
+            <div style={{ fontSize: "48px", marginBottom: "16px" }}>⚠️</div>
+            <h2 style={{ color: "#E2E8F0", fontFamily: "'DM Sans', sans-serif", fontSize: "20px", marginBottom: "8px" }}>Something went wrong</h2>
+            <p style={{ color: "#94A3B8", fontFamily: "'DM Sans', sans-serif", fontSize: "14px", lineHeight: 1.6, marginBottom: "24px" }}>
+              The scanner encountered an unexpected error. Your data has not been lost — please reload the page to try again.
+            </p>
+            <button
+              onClick={() => window.location.reload()}
+              style={{ background: "#06B6D4", color: "#fff", border: "none", borderRadius: "8px", padding: "12px 24px", fontSize: "14px", fontWeight: 600, cursor: "pointer", fontFamily: "'DM Sans', sans-serif" }}
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+// ─── ANALYTICS MODULE (Provider-Agnostic) ───
+// Mirrors the landing page Analytics module — wire up your provider in _send()
+const Analytics = {
+  _queue: [],
+  _ready: false,
+  _consented: false,
+  _sessionStart: Date.now(),
+  _stepTimers: {},
+  init() {
+    // Check for consent cookie set by cookie banner
+    this._consented = typeof document !== "undefined" && document.cookie.split(";").some(c => c.trim() === "vigil_consent=true");
+    this._ready = true;
+    if (this._consented) {
+      this._queue.forEach(e => this._send(e));
+    }
+    this._queue = [];
+  },
+  updateConsent(consented) {
+    this._consented = consented;
+    if (consented && typeof document !== "undefined") {
+      document.cookie = "vigil_consent=true;max-age=31536000;path=/;SameSite=Lax;Secure";
+    }
+  },
+  track(event, props = {}) {
+    const payload = {
+      event,
+      props: {
+        ...props,
+        timestamp: Date.now(),
+        session_duration_s: Math.round((Date.now() - this._sessionStart) / 1000),
+        page: "scanner",
+      },
+    };
+    if (this._ready && this._consented) this._send(payload);
+    else if (!this._ready) this._queue.push(payload);
+    // If ready but not consented, silently drop the event
+  },
+  startTimer(key) { this._stepTimers[key] = Date.now(); },
+  getElapsed(key) {
+    if (!this._stepTimers[key]) return 0;
+    return Math.round((Date.now() - this._stepTimers[key]) / 1000);
+  },
+  _send(payload) {
+    if (typeof window !== "undefined" && window.plausible) {
+      window.plausible(payload.event, { props: payload.props });
+    }
+    if (typeof window !== "undefined" && window.__VIGIL_DEBUG) {
+      console.log("[VIGIL Scanner Analytics]", payload.event, payload.props);
+    }
+  },
+};
+
+// Analytics.init() is called inside the VigilAI component's useEffect to avoid SSR issues
+
+// ─── CONSTANTS ───
+const RISK_TIERS = {
+  UNACCEPTABLE: { label: "Unacceptable", color: "#DC2626", bg: "#FEE2E2", icon: "⛔", desc: "Prohibited under the EU AI Act", order: 0 },
+  HIGH: { label: "High Risk", color: "#D97706", bg: "#FEF3C7", icon: "🔴", desc: "Requires conformity assessment & full documentation", order: 1 },
+  LIMITED: { label: "Limited Risk", color: "#2563EB", bg: "#DBEAFE", icon: "🟡", desc: "Transparency obligations apply", order: 2 },
+  MINIMAL: { label: "Minimal Risk", color: "#059669", bg: "#D1FAE5", icon: "🟢", desc: "Voluntary codes of practice", order: 3 },
+};
+
+const COMMON_AI_SYSTEMS = [
+  { name: "ChatGPT / LLM Assistants", category: "Generative AI", desc: "Customer support, content generation, internal Q&A" },
+  { name: "AI-Powered Recruitment Tool", category: "HR / Employment", desc: "CV screening, candidate ranking, interview scheduling" },
+  { name: "Credit Scoring / Lending AI", category: "Financial Services", desc: "Automated credit decisions, risk assessment" },
+  { name: "AI Chatbot (Customer-Facing)", category: "Customer Service", desc: "Automated customer interactions via chat" },
+  { name: "Predictive Analytics / BI", category: "Business Intelligence", desc: "Forecasting, demand planning, trend analysis" },
+  { name: "AI Content Moderation", category: "Content & Safety", desc: "Automated content filtering and moderation" },
+  { name: "Fraud Detection System", category: "Financial Services", desc: "Transaction monitoring, anomaly detection" },
+  { name: "AI-Powered Marketing / Ads", category: "Marketing", desc: "Ad targeting, personalization, recommendation engines" },
+  { name: "Document Processing / OCR", category: "Operations", desc: "Invoice processing, contract analysis, data extraction" },
+  { name: "Biometric Identification", category: "Security", desc: "Facial recognition, fingerprint, voice authentication" },
+  { name: "Medical Diagnosis AI", category: "Healthcare", desc: "Diagnostic support, imaging analysis, treatment suggestions" },
+  { name: "Autonomous Vehicle Systems", category: "Transportation", desc: "Self-driving, ADAS, route optimization" },
+  { name: "AI in Education / Grading", category: "Education", desc: "Automated grading, learning path personalization" },
+  { name: "Employee Monitoring AI", category: "HR / Workplace", desc: "Productivity tracking, sentiment analysis, behavior monitoring" },
+  { name: "Supply Chain Optimization", category: "Operations", desc: "Inventory management, logistics, demand forecasting" },
+];
+
+const INDUSTRIES = ["Financial Services & Banking","Healthcare & Life Sciences","Technology & SaaS","Manufacturing & Industrial","Retail & E-Commerce","Professional Services","Education & EdTech","Energy & Utilities","Transportation & Logistics","Media & Entertainment","Real Estate & PropTech","Government & Public Sector","Other"];
+const COMPANY_SIZES = ["1–49 employees","50–249 employees","250–999 employees","1,000–4,999 employees","5,000+ employees"];
+
+// ── CHANGE v7: Discovery tier system limit ──
+const DISCOVERY_SYSTEM_LIMIT = 3;
+
+const ANNEX_IV_QUESTIONS = [
+  { id: "description", label: "System Description", question: "Provide a detailed description of this AI system, including its intended purpose, the persons or groups it affects, and the context of use.", placeholder: "e.g. ML model that scores job applicants based on CV data and interview transcripts, used by HR team for initial screening of candidates in the EU...", required: true },
+  { id: "developer", label: "Developer / Provider", question: "Who developed this system? Is it built in-house, from an open-source model, or provided by a third-party vendor?", placeholder: "e.g. Vendor: HireLogic Inc. (US-based), accessed via API. Model based on proprietary NLP architecture...", required: true },
+  { id: "training_data", label: "Training Data", question: "What data was used to train, validate, and test this system? Describe data sources, volume, demographics, and any known biases or limitations.", placeholder: "e.g. Trained on 500K anonymized CVs from EU/US markets, validated against 50K historical hiring outcomes. Known underrepresentation of candidates over 55...", required: true },
+  { id: "technical_arch", label: "Technical Architecture", question: "Describe the model type, algorithms used, key design choices, and how the system processes inputs to produce outputs.", placeholder: "e.g. Ensemble of gradient-boosted trees and transformer-based NLP. Inputs: structured CV fields + free-text analysis. Output: 0-100 suitability score...", required: false },
+  { id: "performance_metrics", label: "Performance & Accuracy", question: "What metrics have been used to evaluate this system's accuracy, precision, recall, or other relevant performance measures? Include known error rates.", placeholder: "e.g. Precision: 82%, Recall: 78%. False positive rate for gender: <2%. Annual recalibration performed...", required: true },
+  { id: "human_oversight", label: "Human Oversight Measures", question: "How do humans supervise this system? Can a human override, intervene, or halt the system's decisions? Who is responsible?", placeholder: "e.g. All AI-generated scores are reviewed by a senior recruiter before any candidate is rejected. HR Manager can override any score. System can be paused by IT...", required: true },
+  { id: "risk_measures", label: "Risk Mitigation Measures", question: "What measures are in place to identify and mitigate risks such as bias, discrimination, errors, or safety concerns?", placeholder: "e.g. Quarterly bias audits across gender, age, ethnicity. Fairness constraint enforced: max 5% score deviation between demographic groups...", required: true },
+  { id: "logging", label: "Logging & Monitoring", question: "Does the system automatically log its decisions and inputs? How long are logs retained? Is there real-time monitoring for drift or degradation?", placeholder: "e.g. All inputs, outputs, and confidence scores logged to internal DB. 5-year retention. Weekly automated drift detection on score distributions...", required: false },
+  { id: "data_governance", label: "Data Governance", question: "How is personal data handled? What GDPR measures are in place? How is data minimization and purpose limitation enforced?", placeholder: "e.g. All candidate data processed under GDPR Art. 6(1)(b). Data minimization: only job-relevant fields used. Automatic deletion after 12 months...", required: true },
+  { id: "cybersecurity", label: "Cybersecurity & Robustness", question: "What measures protect this system against attacks, manipulation, or adversarial inputs? How is resilience tested?", placeholder: "e.g. Input validation, rate limiting, adversarial testing performed annually. Model hosted in SOC 2 Type II certified environment...", required: false },
+];
+
+// ─── PDF LIBRARY (dynamic load) ───
+function loadHtml2Pdf() {
+  return new Promise((resolve, reject) => {
+    if (window.html2pdf) return resolve(window.html2pdf);
+    const script = document.createElement("script");
+    script.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
+    script.onload = () => resolve(window.html2pdf);
+    script.onerror = () => reject(new Error("Failed to load PDF library"));
+    document.head.appendChild(script);
+  });
+}
+
+// ─── LEMONSQUEEZY INTEGRATION ───
+const LEMONSQUEEZY_CHECKOUT_URL = process.env.NEXT_PUBLIC_LEMONSQUEEZY_URL || "";
+
+function loadLemonSqueezy() {
+  return new Promise((resolve, reject) => {
+    if (window.LemonSqueezy) return resolve(window.LemonSqueezy);
+    const script = document.createElement("script");
+    script.src = "https://app.lemonsqueezy.com/js/lemon.js";
+    script.defer = true;
+    script.onload = () => {
+      if (window.createLemonSqueezy) window.createLemonSqueezy();
+      resolve(window.LemonSqueezy || true);
+    };
+    script.onerror = () => reject(new Error("Failed to load checkout"));
+    document.head.appendChild(script);
+  });
+}
+
+// ─── HELPERS ───
+const API_TIMEOUT_MS = 60000;
+
+function fetchWithTimeout(url, options, timeoutMs = API_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(id));
+}
+
+// safeParseJSON removed — parsing now handled server-side in /api/classify and /api/deep-dive
+
+function apiErrorMessage(err) {
+  if (err?.message === "TIMEOUT") return "The analysis is taking longer than expected. This can happen with many systems — please try again.";
+  if (err?.message === "Failed to fetch" || err?.name === "TypeError") return "Network error — please check your internet connection and try again.";
+  if (err?.status === 429) return "Too many requests — please wait a moment and try again.";
+  if (err?.status >= 500) return "The AI service is temporarily unavailable. Please try again in a minute.";
+  return "Something went wrong. Please try again.";
+}
+
+// ─── API CALLS (via server proxy — API key never exposed to client) ───
+async function classifyWithAI(systems, companyInfo) {
+  const r = await fetchWithTimeout("/api/classify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systems: systems.map(s => ({
+        name: s.name,
+        category: s.category,
+        desc: s.desc,
+        purpose: s.purpose || s.desc || "",
+        affectsRights: s.affectsRights || false,
+        autonomousDecisions: s.autonomousDecisions || false,
+        usesPersonalData: s.usesPersonalData || false,
+        euDeployed: s.euDeployed !== false,
+        sector: s.sector || "",
+      })),
+      companyInfo: {
+        name: companyInfo.name,
+        industry: companyInfo.industry,
+        size: companyInfo.size,
+        euPresence: companyInfo.euPresence,
+      },
+    }),
+  });
+
+  if (!r.ok) {
+    const errBody = await r.json().catch(() => ({}));
+    const err = new Error(errBody.error || `API ${r.status}`);
+    err.status = r.status;
+    throw err;
+  }
+
+  const result = await r.json();
+  if (!result.systems || !Array.isArray(result.systems) || result.systems.length === 0) {
+    throw new Error("The AI response was incomplete — no system classifications found. Please try again.");
+  }
+  result.overall_readiness_score = result.overall_readiness_score ?? 0;
+  result.overall_summary = result.overall_summary || "Analysis complete. Review individual system classifications below.";
+  result.top_3_risks = result.top_3_risks || [];
+  result.recommended_first_steps = result.recommended_first_steps || [];
+  result.systems = result.systems.map(sys => ({
+    ...sys,
+    risk_tier: RISK_TIERS[sys.risk_tier] ? sys.risk_tier : (console.warn("[Scanner] Unknown risk tier:", sys.risk_tier, "for system:", sys.name), "MINIMAL"),
+    reasoning: sys.reasoning || "Classification based on system profile.",
+    key_obligations: sys.key_obligations || [],
+    priority_actions: sys.priority_actions || [],
+    estimated_effort: sys.estimated_effort || "Medium",
+    deadline_relevance: sys.deadline_relevance || "Review recommended before August 2026.",
+  }));
+  return result;
+}
+
+async function generateDeepDive(system, answers, companyInfo) {
+  const r = await fetchWithTimeout("/api/deep-dive", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      system: {
+        name: system.name,
+        risk_tier: system.risk_tier,
+        reasoning: system.reasoning,
+      },
+      answers,
+      companyInfo: {
+        name: companyInfo.name,
+        industry: companyInfo.industry,
+        size: companyInfo.size,
+      },
+    }),
+  });
+
+  if (!r.ok) {
+    const errBody = await r.json().catch(() => ({}));
+    const err = new Error(errBody.error || `API ${r.status}`);
+    err.status = r.status;
+    throw err;
+  }
+
+  const result = await r.json();
+  result.compliance_score = result.compliance_score ?? 0;
+  result.compliance_grade = result.compliance_grade || "D";
+  result.annex_iv_sections = result.annex_iv_sections || [];
+  result.risk_management_assessment = result.risk_management_assessment || {};
+  result.conformity_readiness = result.conformity_readiness || {};
+  result.documentation_checklist = result.documentation_checklist || [];
+  result.next_steps = result.next_steps || [];
+  return result;
+}
+
+// ─── HTML ESCAPING ───
+function escapeHtml(str) {
+  if (!str) return "";
+  return String(str).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+// ─── PDF GENERATION ───
+export function generatePDFReport(results, companyInfo, selectedSystems, systemDetails, deepDiveResults) {
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"});
+  const refId = `VGL-${now.getFullYear()}${String(now.getMonth()+1).padStart(2,"0")}${String(now.getDate()).padStart(2,"0")}-${(typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0,6) : Math.random().toString(36).substr(2,6)).toUpperCase()}`;
+  const riskCounts = {}; Object.keys(RISK_TIERS).forEach(k=>{riskCounts[k]=(results.systems||[]).filter(s=>s.risk_tier===k).length;});
+  const highRiskCount = riskCounts.HIGH + riskCounts.UNACCEPTABLE;
+  const totalSystems = results.systems?.length || 0;
+  const scoreColor = results.overall_readiness_score>=70?"#10b981":results.overall_readiness_score>=40?"#f59e0b":"#ef4444";
+  const scoreLabel = results.overall_readiness_score>=70?"Good":results.overall_readiness_score>=40?"Needs Work":"Critical";
+
+  const systemRows = (results.systems||[]).sort((a,b)=>(RISK_TIERS[a.risk_tier]?.order??9)-(RISK_TIERS[b.risk_tier]?.order??9)).map(sys=>{
+    const tier = RISK_TIERS[sys.risk_tier]||RISK_TIERS.MINIMAL;
+    return `<div style="border:1px solid #e2e8f0;border-radius:8px;padding:20px;margin-bottom:14px;page-break-inside:avoid;background:#fff;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <div style="font-size:15px;font-weight:700;color:#1e293b;">${escapeHtml(sys.name)}</div>
+        <div style="padding:4px 12px;border-radius:20px;background:${tier.color}15;border:1px solid ${tier.color}40;color:${tier.color};font-size:12px;font-weight:600;">${tier.icon} ${tier.label}</div>
+      </div>
+      <p style="font-size:12px;color:#475569;line-height:1.6;margin:0 0 12px;">${escapeHtml(sys.reasoning)}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        <div><div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Key Obligations</div>${(sys.key_obligations||[]).map(o=>`<div style="font-size:11px;color:#334155;margin-bottom:3px;padding-left:10px;border-left:2px solid ${tier.color}40;">• ${escapeHtml(o)}</div>`).join("")}</div>
+        <div><div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Priority Actions</div>${(sys.priority_actions||[]).map(a=>`<div style="font-size:11px;color:#334155;margin-bottom:3px;padding-left:10px;border-left:2px solid #06b6d440;">→ ${escapeHtml(a)}</div>`).join("")}</div>
+      </div>
+      <div style="display:flex;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid #f1f5f9;font-size:11px;color:#64748b;flex-wrap:wrap;">
+        <span>Effort: <strong style="color:${sys.estimated_effort==="High"?"#ef4444":sys.estimated_effort==="Medium"?"#f59e0b":"#10b981"}">${escapeHtml(sys.estimated_effort)}</strong></span><span>|</span><span>${escapeHtml(sys.deadline_relevance)}</span>
+        ${sys.annex_iv_required?'<span>|</span><span style="color:#d97706;font-weight:600;">Annex IV Required</span>':''}
+      </div></div>`;
+  }).join("");
+
+  let deepDiveSections = "";
+  if (deepDiveResults && Object.keys(deepDiveResults).length > 0) {
+    deepDiveSections = Object.entries(deepDiveResults).map(([sysName, dd]) => {
+      if (!dd) return "";
+      return `<div style="padding:50px 40px;page-break-before:always;">
+        <div style="font-size:11px;font-weight:600;color:#6366f1;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Annex IV Deep Dive</div>
+        <h2 style="font-size:24px;font-weight:700;margin-bottom:6px;color:#0f172a;">${escapeHtml(sysName)}</h2>
+        <div style="display:flex;gap:16px;margin-bottom:20px;flex-wrap:wrap;">
+          <div style="padding:10px 16px;border-radius:8px;background:${dd.compliance_grade==="A"||dd.compliance_grade==="B"?"#d1fae520":"#fef3c720"};border:1px solid ${dd.compliance_grade==="A"||dd.compliance_grade==="B"?"#10b98130":"#f59e0b30"};">
+            <span style="font-size:11px;color:#64748b;">Compliance Score: </span><strong style="font-size:16px;color:${dd.compliance_score>=70?"#10b981":dd.compliance_score>=40?"#f59e0b":"#ef4444"};">${dd.compliance_score}/100 (${dd.compliance_grade})</strong>
+          </div>
+          <div style="padding:10px 16px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+            <span style="font-size:11px;color:#64748b;">Est. time to ready: </span><strong style="font-size:14px;color:#1e293b;">${dd.conformity_readiness?.estimated_weeks_to_ready || "?"} weeks</strong>
+          </div>
+        </div>
+        <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:10px;">Documentation Sections</div>
+        ${(dd.annex_iv_sections||[]).map(sec => `
+          <div style="border:1px solid #e2e8f0;border-radius:6px;padding:14px;margin-bottom:10px;page-break-inside:avoid;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+              <div style="font-size:12px;font-weight:600;color:#1e293b;">§${sec.section_number} ${sec.title}</div>
+              <span style="font-size:10px;padding:2px 8px;border-radius:10px;background:${sec.status_color==="green"?"#d1fae5":sec.status_color==="amber"?"#fef3c7":"#fee2e2"};color:${sec.status_color==="green"?"#059669":sec.status_color==="amber"?"#d97706":"#dc2626"};font-weight:600;">${sec.status}</span>
+            </div>
+            <p style="font-size:11px;color:#475569;margin:0 0 8px;line-height:1.5;">${escapeHtml(sec.content_summary)}</p>
+            ${sec.template_text ? `<div style="background:#f8fafc;border-left:3px solid #6366f1;padding:10px 14px;margin:8px 0;font-size:11px;color:#334155;line-height:1.6;font-style:italic;">${escapeHtml(sec.template_text)}</div>` : ""}
+            ${sec.gaps?.length ? `<div style="font-size:10px;color:#dc2626;margin-top:6px;">Gaps: ${sec.gaps.map(g => escapeHtml(g)).join(" | ")}</div>` : ""}
+          </div>
+        `).join("")}
+        <div style="margin-top:16px;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:10px;">Documentation Checklist</div>
+        ${(dd.documentation_checklist||[]).map(item => `
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:11px;">
+            <span style="color:${item.status==="Complete"?"#10b981":item.status==="In Progress"?"#f59e0b":"#ef4444"};">${item.status==="Complete"?"✅":item.status==="In Progress"?"🔄":"❌"}</span>
+            <span style="color:#334155;flex:1;">${escapeHtml(item.item)}</span>
+            <span style="font-size:10px;padding:1px 6px;border-radius:4px;background:${item.priority==="Critical"?"#fee2e2":item.priority==="High"?"#fef3c7":"#e2e8f0"};color:${item.priority==="Critical"?"#dc2626":item.priority==="High"?"#d97706":"#64748b"};">${item.priority}</span>
+          </div>
+        `).join("")}
+      </div>`;
+    }).join("");
+  }
+
+  // ── CHANGE v6: Removed .no-print overlay buttons — no longer needed with direct download ──
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EU AI Act Report — ${escapeHtml(companyInfo.name)}</title>
+<style>@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap');*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'DM Sans',sans-serif;color:#1e293b;background:#fff;line-height:1.5;}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}.page-break{page-break-before:always;}}@media(max-width:600px){.pdf-grid-4{grid-template-columns:1fr 1fr!important;}.pdf-grid-2{grid-template-columns:1fr!important;}.pdf-cover{padding:40px 24px!important;}.pdf-section{padding:32px 20px!important;}}</style></head><body>
+<div class="pdf-cover" style="min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:60px;background:linear-gradient(135deg,#080e1a,#0f172a);color:#fff;">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:40px;"><div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#6366f1);display:flex;align-items:center;justify-content:center;font-size:20px;">🛡</div><span style="font-size:22px;font-weight:700;">VIGIL <span style="color:#06b6d4;">AI</span></span></div>
+  <div style="font-size:11px;font-weight:600;color:#06b6d4;letter-spacing:0.15em;text-transform:uppercase;margin-bottom:12px;">EU AI Act Compliance Assessment${deepDiveSections ? " + Annex IV Deep Dive" : ""}</div>
+  <h1 style="font-size:clamp(28px,5vw,42px);font-weight:700;letter-spacing:-0.03em;line-height:1.15;margin-bottom:16px;">${escapeHtml(companyInfo.name)}</h1>
+  <h2 style="font-size:clamp(16px,3vw,22px);font-weight:400;color:#94a3b8;margin-bottom:40px;">AI Systems Risk Classification & Compliance Report</h2>
+  <div style="display:flex;gap:32px;font-size:13px;color:#64748b;flex-wrap:wrap;"><div><strong style="color:#e2e8f0;">Date:</strong> ${dateStr}</div><div><strong style="color:#e2e8f0;">Ref:</strong> ${refId}</div><div><strong style="color:#e2e8f0;">Systems:</strong> ${totalSystems}</div></div>
+  <div style="margin-top:40px;padding:20px;border-radius:10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+    <div style="text-align:center;"><div style="font-size:48px;font-weight:700;color:${scoreColor};">${results.overall_readiness_score}</div><div style="font-size:12px;color:#94a3b8;">/100 Readiness</div></div>
+    <div style="width:1px;height:50px;background:rgba(255,255,255,0.1);"></div>
+    <div style="flex:1;min-width:200px;"><div style="font-size:14px;font-weight:600;color:${scoreColor};margin-bottom:4px;">${scoreLabel}</div><div style="font-size:12px;color:#94a3b8;line-height:1.5;">${escapeHtml(results.overall_summary)}</div></div>
+  </div>
+  <div style="margin-top:auto;padding-top:40px;font-size:10px;color:#475569;border-top:1px solid rgba(255,255,255,0.05);">CONFIDENTIAL — Prepared by Vigil AI • AI-generated, not legal advice.</div>
+</div>
+<div class="page-break pdf-section" style="padding:50px 60px;">
+  <div style="font-size:11px;font-weight:600;color:#06b6d4;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Section 1</div>
+  <h2 style="font-size:26px;font-weight:700;margin-bottom:24px;color:#0f172a;">Executive Summary</h2>
+  <div class="pdf-grid-4" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;margin-bottom:28px;">
+    ${Object.entries(RISK_TIERS).map(([k,t])=>`<div style="padding:16px;border-radius:8px;background:${t.color}08;border:1px solid ${t.color}20;text-align:center;"><div style="font-size:32px;font-weight:700;color:${t.color};">${riskCounts[k]}</div><div style="font-size:11px;color:${t.color};font-weight:600;">${t.icon} ${t.label}</div></div>`).join("")}
+  </div>
+  <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:20px;margin-bottom:24px;">
+    <table style="width:100%;font-size:13px;"><tr><td style="color:#64748b;padding:4px 0;width:160px;">Company</td><td style="font-weight:600;">${escapeHtml(companyInfo.name)}</td></tr><tr><td style="color:#64748b;padding:4px 0;">Industry</td><td>${escapeHtml(companyInfo.industry)}</td></tr><tr><td style="color:#64748b;padding:4px 0;">Size</td><td>${escapeHtml(companyInfo.size)}</td></tr><tr><td style="color:#64748b;padding:4px 0;">Est. Cost</td><td style="font-weight:600;color:#d97706;">${results.estimated_compliance_cost||"Contact for estimate"}</td></tr></table>
+  </div>
+  ${(results.top_3_risks||[]).map((r,i)=>`<div style="display:flex;gap:10px;margin-bottom:8px;"><div style="width:22px;height:22px;border-radius:50%;background:#ef444420;color:#ef4444;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i+1}</div><div style="font-size:13px;color:#334155;">${escapeHtml(r)}</div></div>`).join("")}
+  ${highRiskCount>0?`<div style="padding:16px 20px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;margin-top:20px;"><div style="font-size:13px;font-weight:600;color:#dc2626;">⚠ ${highRiskCount} high-risk systems require action before August 2, 2026. Fines up to 7% of global revenue.</div></div>`:''}
+</div>
+<div class="page-break pdf-section" style="padding:50px 60px;">
+  <div style="font-size:11px;font-weight:600;color:#06b6d4;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Section 2</div>
+  <h2 style="font-size:26px;font-weight:700;margin-bottom:24px;color:#0f172a;">System Classifications</h2>
+  ${systemRows}
+</div>
+${deepDiveSections}
+<div class="page-break pdf-section" style="padding:50px 60px;">
+  <div style="font-size:11px;font-weight:600;color:#06b6d4;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Action Plan</div>
+  <h2 style="font-size:26px;font-weight:700;margin-bottom:24px;color:#0f172a;">Recommended Next Steps</h2>
+  ${(results.recommended_first_steps||[]).map((s,i)=>`<div style="display:flex;gap:14px;margin-bottom:16px;padding:14px 18px;border-radius:8px;background:${i===0?'linear-gradient(135deg,#06b6d410,#6366f110)':'#f8fafc'};border:1px solid ${i===0?'#6366f130':'#e2e8f0'};"><div style="width:28px;height:28px;border-radius:50%;background:${i===0?'linear-gradient(135deg,#06b6d4,#6366f1)':'#e2e8f0'};color:${i===0?'#fff':'#64748b'};font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i+1}</div><div style="font-size:14px;color:#1e293b;line-height:1.6;padding-top:4px;">${escapeHtml(s)}</div></div>`).join("")}
+</div>
+<div style="padding:40px;background:#f8fafc;border-top:1px solid #e2e8f0;">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;"><div style="width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#06b6d4,#6366f1);display:flex;align-items:center;justify-content:center;font-size:14px;">🛡</div><span style="font-size:16px;font-weight:700;">VIGIL <span style="color:#06b6d4;">AI</span></span></div>
+  <div style="font-size:11px;color:#94a3b8;">Report ID: ${refId} • Generated: ${dateStr} • © ${now.getFullYear()} Vigil AI • Not legal advice.</div>
+</div></body></html>`;
+  return { html, refId };
+}
+
+// ─── UI COMPONENTS ───
+function ProgressBar({step,total}){return(<div role="progressbar" aria-valuenow={step+1} aria-valuemin={1} aria-valuemax={total} aria-label="Scan progress" style={{display:"flex",gap:"6px",marginBottom:"32px"}}>{Array.from({length:total},(_,i)=>(<div key={i} style={{flex:1,height:"4px",borderRadius:"2px",background:i<=step?"linear-gradient(90deg,#06B6D4,#6366F1)":"#1E293B",transition:"background 0.4s"}}/>))}</div>);}
+
+function Input({label,value,onChange,placeholder,type="text",error:err}){const id=`input-${label.toLowerCase().replace(/\s+/g,"-")}`;return(<div style={{marginBottom:"16px"}}><label htmlFor={id} style={{display:"block",fontSize:"12px",fontWeight:600,color:"#94A3B8",marginBottom:"6px",letterSpacing:"0.05em",textTransform:"uppercase",fontFamily:"'DM Sans',sans-serif"}}>{label}</label><input id={id} type={type} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} style={{width:"100%",padding:"12px 14px",borderRadius:"8px",border:`1px solid ${err?"#EF4444":"#1E293B"}`,background:"#0B1222",color:"#E2E8F0",fontSize:"14px",outline:"none",fontFamily:"'DM Sans',sans-serif",boxSizing:"border-box"}} onFocus={e=>e.target.style.borderColor=err?"#EF4444":"#6366F1"} onBlur={e=>e.target.style.borderColor=err?"#EF4444":"#1E293B"}/>{err&&<div style={{fontSize:"11px",color:"#EF4444",marginTop:"4px"}}>{err}</div>}</div>);}
+
+function Select({label,value,onChange,options,placeholder,error:err}){const id=`select-${label.toLowerCase().replace(/\s+/g,"-")}`;return(<div style={{marginBottom:"16px"}}><label htmlFor={id} style={{display:"block",fontSize:"12px",fontWeight:600,color:"#94A3B8",marginBottom:"6px",letterSpacing:"0.05em",textTransform:"uppercase",fontFamily:"'DM Sans',sans-serif"}}>{label}</label><select id={id} value={value} onChange={e=>onChange(e.target.value)} style={{width:"100%",padding:"12px 14px",borderRadius:"8px",border:`1px solid ${err?"#EF4444":"#1E293B"}`,background:"#0B1222",color:value?"#E2E8F0":"#64748B",fontSize:"14px",outline:"none",fontFamily:"'DM Sans',sans-serif",boxSizing:"border-box",cursor:"pointer"}}><option value="" style={{color:"#64748B"}}>{placeholder}</option>{options.map(o=><option key={o} value={o} style={{color:"#E2E8F0",background:"#0B1222"}}>{o}</option>)}</select>{err&&<div style={{fontSize:"11px",color:"#EF4444",marginTop:"4px"}}>{err}</div>}</div>);}
+
+function Toggle({label,checked,onChange,description}){return(<div role="switch" aria-checked={checked} tabIndex={0} onKeyDown={e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();onChange(!checked);}}} style={{display:"flex",alignItems:"flex-start",gap:"12px",marginBottom:"14px",cursor:"pointer",WebkitTapHighlightColor:"transparent"}} onClick={()=>onChange(!checked)}><div style={{width:"40px",minWidth:"40px",height:"22px",borderRadius:"11px",background:checked?"linear-gradient(90deg,#06B6D4,#6366F1)":"#1E293B",position:"relative",transition:"background 0.3s",marginTop:"1px"}}><div style={{width:"16px",height:"16px",borderRadius:"50%",background:"#fff",position:"absolute",top:"3px",left:checked?"21px":"3px",transition:"left 0.3s",boxShadow:"0 1px 3px rgba(0,0,0,0.3)"}}/></div><div><div style={{fontSize:"13px",fontWeight:500,color:"#E2E8F0",fontFamily:"'DM Sans',sans-serif"}}>{label}</div>{description&&<div style={{fontSize:"11px",color:"#64748B",marginTop:"2px",fontFamily:"'DM Sans',sans-serif"}}>{description}</div>}</div></div>);}
+
+function Button({children,onClick,variant="primary",disabled,style:s}){const styles={primary:{background:"linear-gradient(135deg,#06B6D4,#6366F1)",color:"#fff",border:"none",fontWeight:600,boxShadow:"0 4px 14px rgba(99,102,241,0.3)"},secondary:{background:"transparent",color:"#94A3B8",border:"1px solid #1E293B",fontWeight:500},accent:{background:"linear-gradient(135deg,#8B5CF6,#6366F1)",color:"#fff",border:"none",fontWeight:600,boxShadow:"0 4px 14px rgba(139,92,246,0.3)"}};return(<button onClick={onClick} disabled={disabled} style={{padding:"12px 24px",borderRadius:"8px",fontSize:"14px",cursor:disabled?"not-allowed":"pointer",opacity:disabled?0.5:1,fontFamily:"'DM Sans',sans-serif",transition:"all 0.2s",WebkitTapHighlightColor:"transparent",...(styles[variant]||styles.primary),...(s||{})}} onMouseEnter={e=>{if(!disabled)e.target.style.transform="translateY(-1px)";}} onMouseLeave={e=>{e.target.style.transform="translateY(0)";}}>{children}</button>);}
+
+export function RiskBadge({tier}){const t=RISK_TIERS[tier];if(!t)return null;return(<span style={{display:"inline-flex",alignItems:"center",gap:"5px",padding:"4px 12px",borderRadius:"20px",background:t.color+"15",border:`1px solid ${t.color}40`,color:t.color,fontSize:"12px",fontWeight:600,fontFamily:"'DM Sans',sans-serif"}}>{t.icon} {t.label}</span>);}
+
+export function ScoreGauge({score,size=140}){const c=score>=70?"#10B981":score>=40?"#F59E0B":"#EF4444";const l=score>=70?"Good":score>=40?"Needs Work":"Critical";const r=size*0.39,circ=2*Math.PI*r,off=((100-score)/100)*circ;return(<div style={{display:"flex",flexDirection:"column",alignItems:"center"}}><svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}><circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#1E293B" strokeWidth="10"/><circle cx={size/2} cy={size/2} r={r} fill="none" stroke={c} strokeWidth="10" strokeDasharray={circ} strokeDashoffset={off} strokeLinecap="round" transform={`rotate(-90 ${size/2} ${size/2})`} style={{transition:"stroke-dashoffset 1.5s ease"}}/><text x={size/2} y={size/2-4} textAnchor="middle" fill="#E2E8F0" fontSize="28" fontWeight="700" fontFamily="'DM Sans',sans-serif">{score}</text><text x={size/2} y={size/2+16} textAnchor="middle" fill="#64748B" fontSize="11" fontFamily="'DM Sans',sans-serif">/100</text></svg><div style={{fontSize:"13px",fontWeight:600,color:c,marginTop:"-4px",fontFamily:"'DM Sans',sans-serif"}}>{l}</div></div>);}
+
+// ─── LEAD CAPTURE (inline, non-blocking — for Discovery/free users) ───
+function LeadCaptureCard({ onSubmit, dismissed, onDismiss }) {
+  const [email, setEmail] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  if (dismissed && !submitted) return null;
+
+  if (submitted) {
+    return (
+      <div className="fade-up" style={{ background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,129,0.15)", borderRadius: "10px", padding: "14px 20px", marginBottom: "16px", display: "flex", alignItems: "center", gap: "10px" }}>
+        <span style={{ fontSize: "18px" }}>✅</span>
+        <div style={{ fontSize: "13px", color: "#10B981" }}>You're on the list — we'll send compliance deadline reminders and product updates.</div>
+      </div>
+    );
+  }
+
+  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+  return (
+    <div className="fade-up" style={{ background: "linear-gradient(135deg, rgba(6,182,212,0.05), rgba(99,102,241,0.05))", border: "1px solid rgba(99,102,241,0.1)", borderRadius: "10px", padding: "16px 20px", marginBottom: "16px" }}>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px", marginBottom: "10px" }}>
+        <div>
+          <div style={{ fontSize: "14px", fontWeight: 600, color: "#E2E8F0" }}>📬 Get EU AI Act deadline reminders</div>
+          <div style={{ fontSize: "12px", color: "#64748B", marginTop: "2px" }}>Stay ahead of enforcement milestones. No spam — only compliance-critical updates.</div>
+        </div>
+        <button onClick={onDismiss} aria-label="Close" style={{ background: "none", border: "none", color: "#475569", fontSize: "16px", cursor: "pointer", padding: "0 4px", flexShrink: 0, fontFamily: "'DM Sans',sans-serif" }}>×</button>
+      </div>
+      <div style={{ display: "flex", gap: "8px" }}>
+        <input
+          type="email" value={email} onChange={e => setEmail(e.target.value)}
+          placeholder="your@company.eu"
+          aria-label="Email address"
+          onKeyDown={e => { if (e.key === "Enter" && valid) { Analytics.track("lead_capture_submit", { source: "results_inline", email_domain: email.split("@")[1] || "" }); onSubmit(email); setSubmitted(true); } }}
+          style={{ flex: 1, padding: "10px 14px", borderRadius: "8px", border: "1px solid #1E293B", background: "#0B1222", color: "#E2E8F0", fontSize: "13px", outline: "none", fontFamily: "'DM Sans',sans-serif", minWidth: 0, boxSizing: "border-box" }}
+          onFocus={e => e.target.style.borderColor = "#6366F1"}
+          onBlur={e => e.target.style.borderColor = "#1E293B"}
+        />
+        <Button onClick={() => { Analytics.track("lead_capture_submit", { source: "results_inline", email_domain: email.split("@")[1] || "" }); onSubmit(email); setSubmitted(true); }} disabled={!valid} style={{ padding: "10px 16px", fontSize: "13px", flexShrink: 0 }}>Subscribe</Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── SAVE RESULTS PROMPT (auth-aware) ───
+function SaveResultsPrompt({ saved, isLoggedIn }) {
+  if (saved) return (
+    <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 16px", borderRadius: "8px", background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,129,0.15)", marginBottom: "14px" }}>
+      <span style={{ fontSize: "16px" }}>✅</span>
+      <div>
+        <div style={{ fontSize: "13px", fontWeight: 600, color: "#10B981" }}>Results saved to your dashboard</div>
+        <a href="/dashboard" style={{ fontSize: "11px", color: "#06B6D4", textDecoration: "none" }}>View dashboard →</a>
+      </div>
+    </div>
+  );
+
+  if (isLoggedIn) return null; // auto-saved silently
+
+  return (
+    <div style={{ padding: "14px 18px", borderRadius: "10px", marginBottom: "14px", background: "linear-gradient(135deg, rgba(6,182,212,0.05), rgba(99,102,241,0.05))", border: "1px solid rgba(99,102,241,0.12)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+        <div>
+          <div style={{ fontSize: "13px", fontWeight: 600, color: "#E2E8F0", marginBottom: "2px" }}>💾 Save your results</div>
+          <div style={{ fontSize: "11px", color: "#64748B" }}>Create a free account to access your scan history and get deadline reminders</div>
+        </div>
+        <SignInButton mode="modal" forceRedirectUrl="/dashboard">
+          <button style={{ padding: "8px 18px", borderRadius: "8px", background: "linear-gradient(135deg,#06B6D4,#6366F1)", color: "#fff", border: "none", fontSize: "12px", fontWeight: 600, cursor: "pointer", flexShrink: 0, fontFamily: "'DM Sans',sans-serif" }}>
+            Save Results →
+          </button>
+        </SignInButton>
+      </div>
+    </div>
+  );
+}
+
+// ─── PAYWALL MODAL ───
+function PaywallModal({ feature, onCheckout, onClose, checkoutLoading }) {
+  const icon = feature === "deep_dive" ? "🔬" : feature === "systems" ? "🔓" : "📄";
+  const title = feature === "deep_dive" ? "Unlock Annex IV Deep Dive"
+    : feature === "systems" ? "Scan more than 3 AI systems"
+    : "Unlock Your Full Report";
+  const desc = feature === "deep_dive" ? "Generate preliminary compliance documentation for your high-risk AI systems."
+    : feature === "systems" ? "The free Discovery scan covers up to 3 systems. Upgrade to assess your full AI portfolio."
+    : "Download a professional PDF report to share with your board, DPO, or legal team.";
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, backdropFilter: "blur(6px)", padding: "16px" }} onKeyDown={e => e.key === "Escape" && onClose()}>
+      <div role="dialog" aria-modal="true" aria-labelledby="paywall-title" tabIndex={-1} ref={el => el && el.focus()} className="fade-up" style={{ background: "#0D1424", border: "1px solid #6366F130", borderRadius: "16px", padding: "clamp(24px,4vw,36px)", width: "480px", maxWidth: "100%", boxShadow: "0 20px 60px rgba(0,0,0,0.6)", position: "relative", overflow: "hidden", outline: "none" }}>
+        {/* Accent line */}
+        <div style={{ position: "absolute", top: 0, left: "15%", right: "15%", height: "2px", background: "linear-gradient(90deg, transparent, #6366F1, #06B6D4, transparent)" }} />
+
+        <div style={{ textAlign: "center", marginBottom: "20px" }}>
+          <div style={{ fontSize: "36px", marginBottom: "10px" }}>{icon}</div>
+          <h3 id="paywall-title" style={{ fontSize: "22px", fontWeight: 700, color: "#E2E8F0", margin: "0 0 6px", fontFamily: "'DM Sans',sans-serif", letterSpacing: "-0.02em" }}>
+            {title}
+          </h3>
+          <p style={{ fontSize: "14px", color: "#94A3B8", margin: 0, lineHeight: 1.5 }}>
+            {desc}
+          </p>
+        </div>
+
+        {/* What's included */}
+        <div style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.12)", borderRadius: "10px", padding: "16px 20px", marginBottom: "20px" }}>
+          <div style={{ fontSize: "11px", fontWeight: 600, color: "#6366F1", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "10px" }}>Assessment Report includes</div>
+          {[
+            "Full risk classification for all your AI systems",
+            "Professional PDF report with readiness score",
+            "Annex IV deep dive for high-risk systems",
+            "Prioritized action plan & documentation checklists",
+            "Compliance cost & timeline estimates",
+          ].map((f, i) => (
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "7px" }}>
+              <span style={{ color: "#06B6D4", fontSize: "13px", flexShrink: 0 }}>✓</span>
+              <span style={{ fontSize: "13px", color: "#E2E8F0" }}>{f}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Price + CTA */}
+        <div style={{ textAlign: "center", marginBottom: "16px" }}>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: "4px", marginBottom: "4px" }}>
+            <span style={{ fontSize: "36px", fontWeight: 700, color: "#E2E8F0", fontFamily: "'DM Sans',sans-serif" }}>€199</span>
+            <span style={{ fontSize: "14px", color: "#64748B" }}>one-time</span>
+          </div>
+          <div style={{ fontSize: "12px", color: "#64748B" }}>What consultants charge €50,000+ for — in minutes</div>
+        </div>
+
+        <Button onClick={onCheckout} disabled={checkoutLoading} style={{ width: "100%", padding: "14px", fontSize: "15px", fontWeight: 700, borderRadius: "10px" }}>
+          {checkoutLoading
+            ? <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}><span style={{ display: "inline-block", width: "16px", height: "16px", border: "2px solid #fff3", borderTopColor: "#fff", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />Opening checkout...</span>
+            : "Unlock Report — €199 →"}
+        </Button>
+
+        <button onClick={onClose} style={{ display: "block", width: "100%", background: "none", border: "none", color: "#475569", fontSize: "12px", cursor: "pointer", marginTop: "12px", fontFamily: "'DM Sans',sans-serif", padding: "8px" }}>
+          {feature === "systems" ? "Continue with 3 systems" : "Continue with free results"}
+        </button>
+
+        {/* Trust signals */}
+        <div style={{ display: "flex", justifyContent: "center", gap: "16px", marginTop: "14px", flexWrap: "wrap" }}>
+          {["🔒 Secure checkout", "🇪🇺 EU VAT handled", "📧 Instant delivery"].map(s => (
+            <span key={s} style={{ fontSize: "10px", color: "#475569" }}>{s}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── MAIN APP ───
+function VigilAI() {
+  // ── DEV PREVIEW MODE ──
+  // Set NEXT_PUBLIC_DEV_UNLOCK=true in .env.local to bypass payment for testing
+  const IS_DEV_UNLOCKED = process.env.NEXT_PUBLIC_DEV_UNLOCK === "true";
+
+  // ── Clerk auth ──
+  const { user, isLoaded: clerkLoaded } = useUser();
+  const isLoggedIn = clerkLoaded && !!user;
+
+  const [step, setStep] = useState(0);
+  const [companyInfo, setCompanyInfo] = useState({ name: "", industry: "", size: "", euPresence: "Yes" });
+  const [selectedSystems, setSelectedSystems] = useState([]);
+  const [systemDetails, setSystemDetails] = useState({});
+  const [customSystemName, setCustomSystemName] = useState("");
+  const [results, setResults] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [expandedSystem, setExpandedSystem] = useState(null);
+  const [deepDiveSystem, setDeepDiveSystem] = useState(null);
+  const [deepDiveAnswers, setDeepDiveAnswers] = useState({});
+  const [deepDiveResults, setDeepDiveResults] = useState({});
+  const [deepDiveLoading, setDeepDiveLoading] = useState(false);
+  const [validationErrors, setValidationErrors] = useState({});
+  // ── CHANGE v6: PDF generation loading state ──
+  const [pdfGenerating, setPdfGenerating] = useState(false);
+  // ── CHANGE v7: Payment gating ──
+  const [hasPaid, setHasPaid] = useState(IS_DEV_UNLOCKED);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallFeature, setPaywallFeature] = useState("pdf"); // "pdf" or "deep_dive"
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const checkoutTimeoutRef = useRef(null);
+  const [pdfTrigger, setPdfTrigger] = useState(false);
+  // ── CHANGE v7: Lead capture for free users ──
+  const [leadCaptured, setLeadCaptured] = useState(false);
+  const [leadDismissed, setLeadDismissed] = useState(false);
+  const [scanSaved, setScanSaved] = useState(false);
+  const containerRef = useRef(null);
+
+  // ── Analytics: init + page view + step timer ──
+  useEffect(() => {
+    if (!Analytics._ready) Analytics.init();
+    Analytics.track("scanner_page_view");
+    Analytics.startTimer("step_0");
+  }, []);
+
+  useEffect(() => { if (containerRef.current) containerRef.current.scrollTo({ top: 0, behavior: "smooth" }); }, [step]);
+  useEffect(() => () => { if (checkoutTimeoutRef.current) clearTimeout(checkoutTimeoutRef.current); }, []);
+
+  // ── Server-side purchase verification helper ──
+  const verifyPurchase = useCallback(async () => {
+    if (!isLoggedIn) return false;
+    try {
+      const res = await fetch("/api/verify-purchase", { method: "POST" });
+      const data = await res.json();
+      return !!data.verified;
+    } catch {
+      return false;
+    }
+  }, [isLoggedIn]);
+
+  // ── Verify paid status via Clerk userId (replaces sessionStorage hack) ──
+  useEffect(() => {
+    if (IS_DEV_UNLOCKED) return;
+    if (!isLoggedIn) return;
+    fetch("/api/verify-purchase", { method: "POST" })
+      .then(r => r.json())
+      .then(data => { if (data.verified) setHasPaid(true); })
+      .catch(() => {});
+  }, [isLoggedIn]);
+
+  // ── CHANGE v7: LemonSqueezy payment events ──
+  useEffect(() => {
+    async function handleCheckoutSuccess(orderData) {
+      const email = orderData?.order?.data?.attributes?.user_email
+        || orderData?.order?.user_email
+        || orderData?.email;
+      if (email) {
+        const verified = await verifyPurchase();
+        if (verified) {
+          setHasPaid(true);
+          // Payment stored server-side via webhook + Clerk userId
+        } else {
+          // Webhook may not have fired yet — give it a moment and retry
+          await new Promise(r => setTimeout(r, 3000));
+          const retried = await verifyPurchase();
+          if (retried) {
+            setHasPaid(true);
+            // Payment stored server-side via webhook + Clerk userId
+          } else {
+            // Fallback: trust the client event (webhook will confirm later)
+            setHasPaid(true);
+            // Payment stored server-side via webhook + Clerk userId
+          }
+        }
+      } else {
+        // No email in payload — trust the checkout event
+        setHasPaid(true);
+        // Payment stored server-side via webhook + Clerk userId
+      }
+      setShowPaywall(false);
+      setCheckoutLoading(false);
+      Analytics.track("payment_success", {
+        feature: paywallFeature,
+        system_count: results?.systems?.length || 0,
+        readiness_score: results?.overall_readiness_score,
+      });
+      if (paywallFeature === "pdf") {
+        setPdfTrigger(true);
+      }
+    }
+
+    function handleMessage(event) {
+      // Only accept messages from LemonSqueezy or same origin
+      const allowedOrigins = ["https://app.lemonsqueezy.com", "https://checkout.lemonsqueezy.com"];
+      if (event.origin && event.origin !== window.location.origin && !allowedOrigins.some(o => event.origin === o)) return;
+      // LemonSqueezy overlay posts messages on checkout events
+      if (event.data && typeof event.data === "string") {
+        try {
+          const parsed = JSON.parse(event.data);
+          if (parsed.event === "Checkout.Success") {
+            handleCheckoutSuccess(parsed);
+          }
+        } catch (_) { /* not a LS message */ }
+      }
+      // Also handle object-style messages from newer LS versions
+      if (event.data?.event === "Checkout.Success") {
+        handleCheckoutSuccess(event.data);
+      }
+    }
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [paywallFeature, results, verifyPurchase]);
+
+  // ── Post-payment PDF trigger (avoids race condition with async state update) ──
+  const openPDFRef = useRef(null);
+  useEffect(() => { openPDFRef.current = openPDF; });
+  useEffect(() => {
+    if (hasPaid && pdfTrigger && results) {
+      setPdfTrigger(false);
+      openPDFRef.current(null);
+    }
+  }, [hasPaid, pdfTrigger, results]);
+
+  // ── Exit intent warning — fires when user has results but hasn't paid ──
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (results && !hasPaid) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [results, hasPaid]);
+
+  // ── CHANGE v7: Open LemonSqueezy checkout ──
+  const openCheckout = async (feature) => {
+    if (!LEMONSQUEEZY_CHECKOUT_URL) {
+      setError("Checkout is not configured yet. Please try again later.");
+      return;
+    }
+    setCheckoutLoading(true);
+    Analytics.track("paywall_checkout_clicked", { feature });
+    try {
+      await loadLemonSqueezy();
+      // LemonSqueezy overlay checkout
+      if (window.LemonSqueezy?.Url?.Open) {
+        window.LemonSqueezy.Url.Open(LEMONSQUEEZY_CHECKOUT_URL);
+      } else {
+        // Fallback: open in new tab
+        const win = window.open(LEMONSQUEEZY_CHECKOUT_URL, "_blank");
+        if (!win) setError("Pop-up blocked. Please allow pop-ups for this site and try again.");
+      }
+    } catch (e) {
+      console.error("Checkout error:", e);
+      setError("Could not open checkout. Please try again.");
+      Analytics.track("checkout_error", { error: e?.message });
+    } finally {
+      // Don't reset checkoutLoading here — it resets on payment success or modal close
+      checkoutTimeoutRef.current = setTimeout(() => setCheckoutLoading(false), 3000);
+    }
+  };
+
+  // ── CHANGE v7: Paywall gate helper ──
+  const requirePayment = (feature) => {
+    if (hasPaid) return false; // already paid, no gate
+    setPaywallFeature(feature);
+    setShowPaywall(true);
+    const hrCount = (results?.systems || []).filter(s => s.risk_tier === "HIGH" || s.risk_tier === "UNACCEPTABLE").length;
+    Analytics.track("paywall_shown", {
+      feature,
+      system_count: results?.systems?.length || 0,
+      readiness_score: results?.overall_readiness_score,
+      has_high_risk: hrCount > 0,
+    });
+    return true; // gated
+  };
+
+  const effectiveSystemLimit = (IS_DEV_UNLOCKED || hasPaid) ? 20 : DISCOVERY_SYSTEM_LIMIT;
+
+  const toggleSystem = (sys) => {
+    const exists = selectedSystems.find(s => s.name === sys.name);
+    if (exists) {
+      setSelectedSystems(p => p.filter(s => s.name !== sys.name));
+      setSystemDetails(p => { const n={...p}; delete n[sys.name]; return n; });
+      Analytics.track("system_deselected", { system: sys.name, category: sys.category });
+    } else {
+      // ── CHANGE v7: Discovery tier system limit ──
+      if (!hasPaid && selectedSystems.length >= effectiveSystemLimit) {
+        Analytics.track("system_limit_hit", { attempted: sys.name, current_count: selectedSystems.length });
+        requirePayment("systems");
+        return;
+      }
+      setSelectedSystems(p => [...p, sys]);
+      setSystemDetails(p => ({...p, [sys.name]: { affectsRights:false, autonomousDecisions:false, usesPersonalData:false, euDeployed:true, purpose:"", sector:"" }}));
+      Analytics.track("system_selected", { system: sys.name, category: sys.category, total_selected: selectedSystems.length + 1 });
+    }
+  };
+  const addCustomSystem = () => {
+    if(!customSystemName.trim())return;
+    // ── CHANGE v7: Discovery tier system limit ──
+    if (!hasPaid && selectedSystems.length >= effectiveSystemLimit) {
+      Analytics.track("system_limit_hit", { attempted: customSystemName.trim(), current_count: selectedSystems.length });
+      requirePayment("systems");
+      return;
+    }
+    Analytics.track("custom_system_added", { system_name: customSystemName.trim() });
+    toggleSystem({name:customSystemName.trim(),category:"Custom",desc:"User-defined"});
+    setCustomSystemName("");
+  };
+  const updateSD = (n,f,v) => {
+    setSystemDetails(p=>({...p,[n]:{...p[n],[f]:v}}));
+    // Track toggle interactions (the boolean fields are the most valuable signals)
+    if (typeof v === "boolean") {
+      Analytics.track("system_toggle", { system: n, field: f, value: v });
+    }
+  };
+
+  const runAnalysis = async () => {
+    setLoading(true); setError(null);
+    try {
+      Analytics.track("classification_started", {
+        system_count: selectedSystems.length,
+        systems: selectedSystems.map(s => s.name),
+        industry: companyInfo.industry,
+        company_size: companyInfo.size,
+        step_3_duration_s: Analytics.getElapsed("step_3"),
+      });
+      Analytics.startTimer("classification");
+      const enriched = selectedSystems.map(s=>({...s,...systemDetails[s.name]}));
+      const res = await classifyWithAI(enriched, companyInfo);
+      setResults(res); setStep(4);
+      // Auto-save for logged-in users
+      if (isLoggedIn) {
+        fetch("/api/save-scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ results: res, companyInfo, selectedSystems }),
+        })
+          .then(r => r.json())
+          .then(data => { if (data.saved || data.scanId) setScanSaved(true); })
+          .catch(() => {}); // silent fail — never block the UI
+      }
+      const riskCounts = {};
+      (res.systems||[]).forEach(s => { riskCounts[s.risk_tier] = (riskCounts[s.risk_tier]||0) + 1; });
+      Analytics.track("classification_success", {
+        duration_s: Analytics.getElapsed("classification"),
+        readiness_score: res.overall_readiness_score,
+        risk_distribution: riskCounts,
+        system_count: res.systems?.length || 0,
+        has_high_risk: (riskCounts.HIGH||0) + (riskCounts.UNACCEPTABLE||0) > 0,
+      });
+    } catch(e) {
+      console.error("Classification error:", e);
+      setError(apiErrorMessage(e) || e.message);
+      try {
+        Analytics.track("classification_error", {
+          duration_s: Analytics.getElapsed("classification"),
+          error_type: e?.message === "TIMEOUT" ? "timeout" : e?.status ? `http_${e.status}` : "unknown",
+          system_count: selectedSystems.length,
+        });
+      } catch(_) { /* never let analytics block recovery */ }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const startDeepDive = (sys) => {
+    setDeepDiveSystem(sys); setDeepDiveAnswers({}); setStep(6);
+    Analytics.track("deep_dive_started", { system: sys.name, risk_tier: sys.risk_tier });
+    Analytics.startTimer("deep_dive");
+  };
+
+  const runDeepDive = async () => {
+    setDeepDiveLoading(true); setError(null);
+    try {
+      const answeredCount = Object.values(deepDiveAnswers).filter(v => v && v.trim()).length;
+      Analytics.track("deep_dive_submitted", {
+        system: deepDiveSystem.name,
+        questions_answered: answeredCount,
+        questions_total: ANNEX_IV_QUESTIONS.length,
+        questionnaire_duration_s: Analytics.getElapsed("deep_dive"),
+      });
+      Analytics.startTimer("deep_dive_api");
+      const res = await generateDeepDive(deepDiveSystem, deepDiveAnswers, companyInfo);
+      setDeepDiveResults(p => ({...p, [deepDiveSystem.name]: res})); setStep(7);
+      Analytics.track("deep_dive_success", {
+        system: deepDiveSystem.name,
+        compliance_score: res.compliance_score,
+        compliance_grade: res.compliance_grade,
+        duration_s: Analytics.getElapsed("deep_dive_api"),
+        weeks_to_ready: res.conformity_readiness?.estimated_weeks_to_ready,
+      });
+    } catch(e) {
+      console.error("Deep dive error:", e);
+      setError(apiErrorMessage(e) || e.message);
+      try {
+        Analytics.track("deep_dive_error", {
+          system: deepDiveSystem?.name,
+          duration_s: Analytics.getElapsed("deep_dive_api"),
+          error_type: e?.message === "TIMEOUT" ? "timeout" : "unknown",
+        });
+      } catch(_) { /* never let analytics block recovery */ }
+    } finally {
+      setDeepDiveLoading(false);
+    }
+  };
+
+  // ── CHANGE v6: True one-click PDF download via html2pdf.js ──
+  // Replaces the old window.open() + print dialog approach.
+  // Now: loads html2pdf.js → renders HTML to real PDF → triggers <a download>.
+  const openPDF = async (leadInfo) => {
+    setPdfGenerating(true);
+
+    try {
+      Analytics.track("pdf_generated", {
+        has_deep_dives: Object.keys(deepDiveResults).length > 0,
+        system_count: results?.systems?.length || 0,
+        readiness_score: results?.overall_readiness_score,
+      });
+      Analytics.startTimer("pdf_render");
+
+      const { html, refId } = generatePDFReport(results, companyInfo, selectedSystems, systemDetails, deepDiveResults);
+
+      // Load html2pdf.js (cached after first load)
+      const html2pdf = await loadHtml2Pdf();
+
+      // Create an off-screen container to render HTML → PDF
+      // Extract <style> and <body> content separately so styles aren't stripped
+      const container = document.createElement("div");
+      const styleMatch = html.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+      const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+
+      if (styleMatch) {
+        const styleEl = document.createElement("style");
+        styleEl.textContent = styleMatch[1];
+        container.appendChild(styleEl);
+      }
+      container.insertAdjacentHTML("beforeend", bodyMatch ? bodyMatch[1] : html);
+
+      container.style.position = "fixed";
+      container.style.left = "-9999px";
+      container.style.top = "0";
+      container.style.width = "794px"; // A4 width at 96dpi
+      container.style.background = "#fff";
+      container.style.color = "#1e293b";
+      container.style.fontFamily = "'DM Sans', sans-serif";
+      document.body.appendChild(container);
+
+      // Wait for font loading
+      await (document.fonts?.ready || new Promise(r => setTimeout(r, 300)));
+
+      // Generate the PDF blob
+      let pdfBlob;
+      try {
+        pdfBlob = await html2pdf()
+          .set({
+            margin: 0,
+            filename: `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]/g, "_")}_${refId}.pdf`,
+            image: { type: "jpeg", quality: 0.95 },
+            html2canvas: {
+              scale: 2,
+              useCORS: true,
+              letterRendering: true,
+              logging: false,
+            },
+            jsPDF: {
+              unit: "mm",
+              format: "a4",
+              orientation: "portrait",
+            },
+            pagebreak: {
+              mode: ["css", "legacy"],
+              before: ".page-break",
+            },
+          })
+          .from(container)
+          .outputPdf("blob");
+      } finally {
+        // Always clean up off-screen container
+        if (container.parentNode) document.body.removeChild(container);
+      }
+
+      // Trigger download via invisible <a> element
+      const url = URL.createObjectURL(pdfBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]/g, "_")}_${refId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+
+      // Release the blob URL after a short delay
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+      Analytics.track("pdf_download_success", {
+        duration_s: Analytics.getElapsed("pdf_render"),
+        file_ref: refId,
+      });
+    } catch (e) {
+      console.error("PDF generation error:", e);
+
+      // Fallback: open HTML in new tab (original v5 behavior)
+      try {
+        const { html } = generatePDFReport(results, companyInfo, selectedSystems, systemDetails, deepDiveResults);
+        const blob = new Blob([html], { type: "text/html" });
+        const url = URL.createObjectURL(blob);
+        const w = window.open(url, "_blank");
+        if (!w) {
+          setError("PDF generation failed and pop-up was blocked. Please allow pop-ups and try again.");
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        Analytics.track("pdf_fallback_used", { error: e?.message });
+      } catch (fallbackErr) {
+        setError("Failed to generate the PDF report. Please try again.");
+      }
+    } finally {
+      setPdfGenerating(false);
+    }
+  };
+
+  const validateStep0 = () => {
+    const errs = {};
+    if (!companyInfo.name.trim()) errs.name = "Company name is required.";
+    if (!companyInfo.industry) errs.industry = "Please select an industry.";
+    if (!companyInfo.size) errs.size = "Please select company size.";
+    setValidationErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const goToStep1 = () => {
+    setError(null);
+    if (validateStep0()) {
+      setValidationErrors({});
+      setStep(1);
+      Analytics.track("funnel_step_complete", { from: 0, to: 1, step_name: "company_setup", duration_s: Analytics.getElapsed("step_0"), industry: companyInfo.industry, company_size: companyInfo.size });
+      Analytics.startTimer("step_1");
+    } else {
+      Analytics.track("validation_failed", { step: 0, errors: Object.keys(errs) });
+    }
+  };
+  const goToStep2 = () => {
+    if (selectedSystems.length === 0) { setError("Please select at least one AI system."); Analytics.track("validation_failed", { step: 1, reason: "no_systems" }); return; }
+    setError(null); setStep(2);
+    Analytics.track("funnel_step_complete", { from: 1, to: 2, step_name: "system_selection", duration_s: Analytics.getElapsed("step_1"), system_count: selectedSystems.length, systems: selectedSystems.map(s => s.name) });
+    Analytics.startTimer("step_2");
+  };
+
+  const highRiskSystems = results?.systems?.filter(s => s.risk_tier === "HIGH" || s.risk_tier === "UNACCEPTABLE") || [];
+  const canP0 = companyInfo.name && companyInfo.industry && companyInfo.size;
+  const canP1 = selectedSystems.length > 0;
+
+  return (
+    <div ref={containerRef} style={{ minHeight: "100vh", background: "#080E1A", fontFamily: "'DM Sans',sans-serif", color: "#E2E8F0", overflowY: "auto" }}>
+      <style>{`
+        *{box-sizing:border-box;}
+        ::-webkit-scrollbar{width:6px;}
+        ::-webkit-scrollbar-track{background:#080E1A;}
+        ::-webkit-scrollbar-thumb{background:#1E293B;border-radius:3px;}
+        @keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+        @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.5;}}
+        @keyframes spin{to{transform:rotate(360deg);}}
+        .fade-up{animation:fadeUp 0.5s ease forwards;}
+        .card-hover{transition:border-color 0.2s,box-shadow 0.2s;}
+        .card-hover:hover{border-color:#6366F150!important;box-shadow:0 0 20px rgba(99,102,241,0.08)!important;}
+
+        .sys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .risk-dist-row { display: flex; gap: 8px; }
+        .risk-dist-row > div { flex: 1; }
+        .results-top-grid { display: grid; grid-template-columns: 160px 1fr; gap: 14px; }
+        .dd-score-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+        .detail-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .step-buttons { display: flex; justify-content: space-between; gap: 10px; }
+        .scanner-container { max-width: 900px; margin: 0 auto; padding: 28px 24px 64px; }
+        .dd-banner-flex { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+        @media (max-width: 768px) {
+          .sys-grid { grid-template-columns: 1fr !important; }
+          .results-top-grid { grid-template-columns: 1fr !important; }
+          .dd-score-grid { grid-template-columns: 1fr !important; }
+          .detail-2col { grid-template-columns: 1fr !important; }
+          .risk-dist-row { flex-wrap: wrap; }
+          .risk-dist-row > div { flex: 1 1 calc(50% - 4px); min-width: calc(50% - 4px); }
+          .scanner-container { padding: 20px 16px 48px; }
+          .dd-banner-flex { flex-direction: column; align-items: flex-start; }
+          .step-buttons { flex-wrap: wrap; }
+        }
+
+        @media (max-width: 420px) {
+          .scanner-container { padding: 16px 12px 40px; }
+          .risk-dist-row > div { flex: 1 1 calc(50% - 4px); }
+        }
+      `}</style>
+
+      {showPaywall && <PaywallModal feature={paywallFeature} checkoutLoading={checkoutLoading} onCheckout={() => openCheckout(paywallFeature)} onClose={() => { setShowPaywall(false); Analytics.track("paywall_dismissed", { feature: paywallFeature }); }} />}
+
+      {IS_DEV_UNLOCKED && (
+        <div style={{
+          background: "linear-gradient(135deg, #D97706, #F59E0B)",
+          color: "#fff",
+          fontSize: "12px",
+          fontWeight: 600,
+          textAlign: "center",
+          padding: "8px 16px",
+          fontFamily: "'DM Sans',sans-serif",
+          letterSpacing: "0.03em",
+        }}>
+          ⚡ DEV PREVIEW MODE — All paid features unlocked. Remove NEXT_PUBLIC_DEV_UNLOCK to disable.
+        </div>
+      )}
+
+      {/* HEADER */}
+      <div style={{ borderBottom: "1px solid #111827", padding: "14px clamp(16px, 3vw, 32px)", display: "flex", alignItems: "center", justifyContent: "space-between", background: "linear-gradient(180deg,#0B1222,#080E1A)", position: "sticky", top: 0, zIndex: 100, gap: "8px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer", flexShrink: 0 }} onClick={() => { if(results) setStep(4); }}>
+          <div style={{ width: "30px", height: "30px", borderRadius: "8px", background: "linear-gradient(135deg,#06B6D4,#6366F1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "15px" }}>🛡</div>
+          <span style={{ fontSize: "17px", fontWeight: 700 }}><span style={{ color: "#E2E8F0" }}>VIGIL</span><span style={{ color: "#06B6D4" }}> AI</span></span>
+          <span style={{ fontSize: "10px", color: hasPaid ? "#06B6D4" : "#475569", marginLeft: "6px", padding: "2px 7px", borderRadius: "4px", background: hasPaid ? "#06B6D415" : "#111827", border: hasPaid ? "1px solid #06B6D430" : "none" }}>{hasPaid ? "✓ ASSESSMENT" : "FREE SCAN"}</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+          {step >= 5 && <button onClick={() => { setStep(4); Analytics.track("nav_back_to_dashboard", { from_step: step }); }} style={{ fontSize: "12px", color: "#06B6D4", background: "none", border: "1px solid #06B6D430", borderRadius: "6px", padding: "6px 12px", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", whiteSpace: "nowrap" }}>← Results</button>}
+          <div style={{ fontSize: "12px", color: "#64748B", whiteSpace: "nowrap" }}>{step >= 5 ? "Annex IV" : "Scanner"}</div>
+          {isLoggedIn && (
+            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+              <a href="/dashboard" style={{ fontSize: "12px", color: "#64748B", textDecoration: "none", fontFamily: "'DM Sans',sans-serif" }}>Dashboard</a>
+              <UserButton afterSignOutUrl="/" />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="scanner-container">
+        {step < 4 && <ProgressBar step={step} total={4} />}
+
+        {/* ═══ STEP 0: COMPANY ═══ */}
+        {step===0 && (<div className="fade-up"><div style={{marginBottom:"28px"}}><div style={{fontSize:"11px",fontWeight:600,color:"#06B6D4",letterSpacing:"0.1em",marginBottom:"6px",textTransform:"uppercase"}}>Step 1 of 4</div><h1 style={{fontSize:"clamp(22px,4vw,26px)",fontWeight:700,margin:"0 0 8px",letterSpacing:"-0.02em"}}>Tell us about your company</h1><p style={{fontSize:"14px",color:"#64748B",margin:0}}>We'll contextualize your AI Act risk assessment.</p></div>
+          <div style={{background:"#0D1424",border:"1px solid #1E293B",borderRadius:"12px",padding:"clamp(16px,3vw,24px)"}}><Input label="Company Name" value={companyInfo.name} onChange={v=>{setCompanyInfo(p=>({...p,name:v}));if(validationErrors.name)setValidationErrors(p=>({...p,name:undefined}));}} placeholder="e.g. Acme Technologies GmbH" error={validationErrors.name}/><Select label="Industry" value={companyInfo.industry} onChange={v=>{setCompanyInfo(p=>({...p,industry:v}));if(validationErrors.industry)setValidationErrors(p=>({...p,industry:undefined}));}} options={INDUSTRIES} placeholder="Select industry" error={validationErrors.industry}/><Select label="Company Size" value={companyInfo.size} onChange={v=>{setCompanyInfo(p=>({...p,size:v}));if(validationErrors.size)setValidationErrors(p=>({...p,size:undefined}));}} options={COMPANY_SIZES} placeholder="Select size" error={validationErrors.size}/><Select label="EU Presence" value={companyInfo.euPresence} onChange={v=>setCompanyInfo(p=>({...p,euPresence:v}))} options={["Yes — headquartered in EU","Yes — operations in EU","No — but serving EU customers","No EU connection"]} placeholder="Select"/></div>
+          {companyInfo.euPresence==="No EU connection"&&<div style={{marginTop:"14px",padding:"12px 16px",borderRadius:"8px",background:"#1C1917",border:"1px solid #78350F",fontSize:"13px",color:"#FBBF24"}}>⚠️ The EU AI Act has extraterritorial scope.</div>}
+          <div style={{display:"flex",justifyContent:"flex-end",marginTop:"20px"}}><Button onClick={goToStep1}>Continue →</Button></div></div>)}
+
+        {/* ═══ STEP 1: SYSTEMS ═══ */}
+        {step===1 && (<div className="fade-up"><div style={{marginBottom:"20px"}}><div style={{fontSize:"11px",fontWeight:600,color:"#06B6D4",letterSpacing:"0.1em",marginBottom:"6px",textTransform:"uppercase"}}>Step 2 of 4</div><h1 style={{fontSize:"clamp(22px,4vw,26px)",fontWeight:700,margin:"0 0 8px"}}>Select your AI systems</h1><p style={{fontSize:"14px",color:"#64748B",margin:0}}>Choose all AI systems your company uses or deploys.</p></div>
+          <div className="sys-grid" style={{marginBottom:"16px"}}>{COMMON_AI_SYSTEMS.map(sys=>{const sel=selectedSystems.find(s=>s.name===sys.name);return(<div key={sys.name} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleSystem(sys);}}} onClick={()=>toggleSystem(sys)} className="card-hover" style={{padding:"12px 14px",borderRadius:"10px",cursor:"pointer",background:sel?"#111B2E":"#0D1424",border:`1px solid ${sel?"#6366F150":"#1E293B"}`,WebkitTapHighlightColor:"transparent"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"10px"}}><div style={{flex:1,minWidth:0}}><div style={{fontSize:"13px",fontWeight:600,color:sel?"#E2E8F0":"#94A3B8",marginBottom:"2px"}}>{sys.name}</div><div style={{fontSize:"11px",color:"#475569"}}>{sys.desc}</div></div><div style={{width:"20px",height:"20px",borderRadius:"6px",flexShrink:0,border:`2px solid ${sel?"#6366F1":"#334155"}`,background:sel?"#6366F1":"transparent",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"12px",color:"#fff"}}>{sel&&"✓"}</div></div><div style={{marginTop:"5px"}}><span style={{fontSize:"10px",padding:"2px 7px",borderRadius:"4px",background:"#111827",color:"#64748B"}}>{sys.category}</span></div></div>);})}</div>
+          <div style={{display:"flex",gap:"8px",marginBottom:"20px"}}><input value={customSystemName} onChange={e=>setCustomSystemName(e.target.value)} placeholder="Add a custom AI system..." maxLength={100} onKeyDown={e=>e.key==="Enter"&&addCustomSystem()} style={{flex:1,padding:"12px 14px",borderRadius:"8px",border:"1px solid #1E293B",background:"#0B1222",color:"#E2E8F0",fontSize:"13px",outline:"none",fontFamily:"'DM Sans',sans-serif",minWidth:0}}/><Button onClick={addCustomSystem} variant="secondary" style={{padding:"12px 14px",flexShrink:0}}>+ Add</Button></div>
+          {selectedSystems.length>0&&<div style={{padding:"10px 14px",borderRadius:"8px",background:!hasPaid&&selectedSystems.length>=DISCOVERY_SYSTEM_LIMIT?"#7F1D1D15":"#111827",border:!hasPaid&&selectedSystems.length>=DISCOVERY_SYSTEM_LIMIT?"1px solid #7F1D1D30":"1px solid transparent",marginBottom:"20px",fontSize:"13px",color:"#94A3B8"}}><strong style={{color:!hasPaid&&selectedSystems.length>=DISCOVERY_SYSTEM_LIMIT?"#F59E0B":"#06B6D4"}}>{selectedSystems.length}</strong>{!hasPaid ? ` / ${DISCOVERY_SYSTEM_LIMIT} systems (Discovery)` : " selected"}{!hasPaid&&selectedSystems.length>=DISCOVERY_SYSTEM_LIMIT&&<span style={{marginLeft:"8px",fontSize:"11px",color:"#F59E0B"}}>— upgrade to add more</span>}</div>}
+          {error&&step===1&&<div style={{padding:"10px 14px",borderRadius:"8px",background:"#7F1D1D15",border:"1px solid #7F1D1D50",marginBottom:"14px",fontSize:"12px",color:"#F87171"}}>{error}</div>}
+          <div className="step-buttons"><Button onClick={()=>{setError(null);setStep(0);Analytics.track("funnel_step_back",{from:1,to:0});}} variant="secondary">← Back</Button><Button onClick={goToStep2}>Continue →</Button></div></div>)}
+
+        {/* ═══ STEP 2: DETAILS ═══ */}
+        {step===2 && (<div className="fade-up"><div style={{marginBottom:"20px"}}><div style={{fontSize:"11px",fontWeight:600,color:"#06B6D4",letterSpacing:"0.1em",marginBottom:"6px",textTransform:"uppercase"}}>Step 3 of 4</div><h1 style={{fontSize:"clamp(22px,4vw,26px)",fontWeight:700,margin:"0 0 8px"}}>Describe each system</h1></div>
+          {selectedSystems.map((sys,idx)=>(<div key={sys.name} className="fade-up" style={{background:"#0D1424",border:"1px solid #1E293B",borderRadius:"12px",padding:"clamp(14px,3vw,18px) clamp(16px,3vw,22px)",marginBottom:"14px",animationDelay:`${idx*0.08}s`}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"14px",flexWrap:"wrap",gap:"8px"}}><div><div style={{fontSize:"15px",fontWeight:600,color:"#E2E8F0"}}>{sys.name}</div><span style={{fontSize:"10px",padding:"2px 7px",borderRadius:"4px",background:"#111827",color:"#64748B"}}>{sys.category}</span></div><span style={{fontSize:"12px",color:"#475569"}}>{idx+1}/{selectedSystems.length}</span></div>
+            <div style={{marginBottom:"12px"}}><label style={{display:"block",fontSize:"12px",fontWeight:600,color:"#94A3B8",marginBottom:"5px",letterSpacing:"0.05em",textTransform:"uppercase"}}>How is this used?</label><textarea value={systemDetails[sys.name]?.purpose||""} onChange={e=>updateSD(sys.name,"purpose",e.target.value)} placeholder="Describe the use case..." rows={2} style={{width:"100%",padding:"10px 14px",borderRadius:"8px",border:"1px solid #1E293B",background:"#0B1222",color:"#E2E8F0",fontSize:"13px",outline:"none",resize:"vertical",fontFamily:"'DM Sans',sans-serif",boxSizing:"border-box"}}/></div>
+            <Toggle label="Affects individuals' rights or safety" description="Hiring, credit, medical, services access" checked={systemDetails[sys.name]?.affectsRights||false} onChange={v=>updateSD(sys.name,"affectsRights",v)}/>
+            <Toggle label="Makes autonomous decisions" checked={systemDetails[sys.name]?.autonomousDecisions||false} onChange={v=>updateSD(sys.name,"autonomousDecisions",v)}/>
+            <Toggle label="Processes personal/biometric data" checked={systemDetails[sys.name]?.usesPersonalData||false} onChange={v=>updateSD(sys.name,"usesPersonalData",v)}/>
+            <Toggle label="Deployed in EU or serves EU users" checked={systemDetails[sys.name]?.euDeployed!==false} onChange={v=>updateSD(sys.name,"euDeployed",v)}/></div>))}
+          <div className="step-buttons" style={{marginTop:"20px"}}><Button onClick={()=>{setStep(1);Analytics.track("funnel_step_back",{from:2,to:1});}} variant="secondary">← Back</Button><Button onClick={()=>{setStep(3);Analytics.track("funnel_step_complete",{from:2,to:3,step_name:"system_details",duration_s:Analytics.getElapsed("step_2")});Analytics.startTimer("step_3");}}>Review →</Button></div></div>)}
+
+        {/* ═══ STEP 3: REVIEW ═══ */}
+        {step===3 && (<div className="fade-up"><div style={{marginBottom:"20px"}}><div style={{fontSize:"11px",fontWeight:600,color:"#06B6D4",letterSpacing:"0.1em",marginBottom:"6px",textTransform:"uppercase"}}>Step 4 of 4</div><h1 style={{fontSize:"clamp(22px,4vw,26px)",fontWeight:700,margin:"0 0 8px"}}>Review & analyze</h1></div>
+          <div style={{background:"#0D1424",border:"1px solid #1E293B",borderRadius:"12px",padding:"clamp(14px,3vw,18px) clamp(16px,3vw,22px)",marginBottom:"14px"}}><div style={{fontSize:"16px",fontWeight:600,color:"#E2E8F0",marginBottom:"6px"}}>{companyInfo.name}</div><div style={{fontSize:"13px",color:"#94A3B8"}}>{companyInfo.industry} • {companyInfo.size}</div></div>
+          <div style={{background:"#0D1424",border:"1px solid #1E293B",borderRadius:"12px",padding:"clamp(14px,3vw,18px) clamp(16px,3vw,22px)",marginBottom:"20px"}}><div style={{fontSize:"11px",color:"#64748B",marginBottom:"10px",textTransform:"uppercase"}}>{selectedSystems.length} AI Systems</div>{selectedSystems.map((sys,i)=>(<div key={sys.name} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:i<selectedSystems.length-1?"1px solid #111827":"none",flexWrap:"wrap",gap:"6px"}}><span style={{fontSize:"13px",fontWeight:500,color:"#E2E8F0"}}>{sys.name}</span><div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>{systemDetails[sys.name]?.affectsRights&&<span style={{fontSize:"9px",padding:"2px 6px",borderRadius:"4px",background:"#7F1D1D20",color:"#FBBF24"}}>Rights</span>}{systemDetails[sys.name]?.autonomousDecisions&&<span style={{fontSize:"9px",padding:"2px 6px",borderRadius:"4px",background:"#7F1D1D20",color:"#F87171"}}>Auto</span>}{systemDetails[sys.name]?.usesPersonalData&&<span style={{fontSize:"9px",padding:"2px 6px",borderRadius:"4px",background:"#1E3A5F20",color:"#60A5FA"}}>PII</span>}</div></div>))}</div>
+          {error&&<div style={{padding:"14px 16px",borderRadius:"10px",background:"#7F1D1D15",border:"1px solid #7F1D1D50",marginBottom:"14px"}}><div style={{display:"flex",alignItems:"flex-start",gap:"10px"}}><span style={{fontSize:"18px",flexShrink:0}}>⚠️</span><div style={{flex:1}}><div style={{fontSize:"13px",color:"#F87171",fontWeight:600,marginBottom:"4px"}}>Analysis Failed</div><div style={{fontSize:"12px",color:"#F8717199",lineHeight:1.5}}>{error}</div></div></div><div style={{marginTop:"10px",display:"flex",gap:"8px"}}><Button onClick={runAnalysis} disabled={loading} style={{fontSize:"12px",padding:"8px 16px"}}>🔄 Retry Analysis</Button><Button onClick={()=>setError(null)} variant="secondary" style={{fontSize:"12px",padding:"8px 16px"}}>Dismiss</Button></div></div>}
+          <div className="step-buttons"><Button onClick={()=>{setStep(2);Analytics.track("funnel_step_back",{from:3,to:2});}} variant="secondary">← Back</Button><Button onClick={runAnalysis} disabled={loading} style={loading?{cursor:"wait"}:{}}>{loading?<span aria-label="Analyzing" style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Analyzing...</span>:"🛡 Run Analysis"}</Button></div>
+          {loading&&<div style={{textAlign:"center",marginTop:"28px",animation:"pulse 2s ease infinite"}}><div style={{fontSize:"13px",color:"#64748B"}}>Classifying {selectedSystems.length} system{selectedSystems.length!==1?"s":""} against 113 articles...</div><div style={{fontSize:"11px",color:"#475569",marginTop:"6px"}}>This typically takes 15–30 seconds</div></div>}</div>)}
+
+        {/* ═══ STEP 4: RESULTS ═══ */}
+        {step===4 && results && (<div className="fade-up">
+          <div style={{marginBottom:"24px",textAlign:"center"}}><div style={{fontSize:"11px",fontWeight:600,color:"#06B6D4",letterSpacing:"0.1em",marginBottom:"6px",textTransform:"uppercase"}}>Analysis Complete</div><h1 style={{fontSize:"clamp(22px,4vw,26px)",fontWeight:700,margin:"0 0 10px"}}>{companyInfo.name} — Readiness Report</h1></div>
+
+          <SaveResultsPrompt isLoggedIn={isLoggedIn} saved={scanSaved} />
+
+          {highRiskSystems.length > 0 && (
+            <div className="dd-banner-flex" style={{ background: "linear-gradient(135deg, #8B5CF615, #6366F115)", border: "1px solid #8B5CF630", borderRadius: "10px", padding: "16px 20px", marginBottom: "16px" }}>
+              <div>
+                <div style={{ fontSize: "14px", fontWeight: 600, color: "#E2E8F0" }}>{hasPaid ? "🔬" : "🔒"} {highRiskSystems.length} high-risk system{highRiskSystems.length > 1 ? "s" : ""} — Deep Dive {hasPaid ? "available" : "(Assessment)"}</div>
+                <div style={{ fontSize: "12px", color: "#94A3B8", marginTop: "2px" }}>{hasPaid ? "Generate preliminary Annex IV compliance documentation" : "Unlock deep analysis with the Assessment report"}</div>
+              </div>
+              <Button onClick={() => { if (!hasPaid) { requirePayment("deep_dive"); } else { setStep(5); Analytics.track("deep_dive_banner_click", { high_risk_count: highRiskSystems.length }); } }} variant="accent" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{hasPaid ? "Start Deep Dive →" : "Unlock →"}</Button>
+            </div>
+          )}
+
+          {/* ── CHANGE v7: PDF banner — gated behind payment ── */}
+          <div className="dd-banner-flex" style={{background:"linear-gradient(135deg,#06B6D415,#6366F115)",border:"1px solid #6366F130",borderRadius:"10px",padding:"14px 20px",marginBottom:"16px"}}>
+            <div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>{hasPaid ? "📄" : "🔒"} {hasPaid ? "Download PDF report" : "Unlock full report"}{Object.keys(deepDiveResults).length > 0 ? " (includes deep dives)" : ""}</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"2px"}}>{pdfGenerating ? "Rendering your report — this takes a few seconds..." : hasPaid ? "For your board, DPO, or legal team" : "Professional PDF with deep analysis — €199"}</div></div>
+            <Button onClick={()=>{if(pdfGenerating)return; if(!hasPaid){requirePayment("pdf");} else {openPDF(null);}}} disabled={pdfGenerating} style={{whiteSpace:"nowrap",flexShrink:0}}>{pdfGenerating?<span style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Generating...</span>:hasPaid?"Download PDF":"Unlock Report →"}</Button>
+          </div>
+
+          <div className="results-top-grid" style={{marginBottom:"16px"}}>
+            <div style={{background:"#0D1424",border:"1px solid #1E293B",borderRadius:"12px",padding:"18px",textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}><div style={{fontSize:"10px",color:"#64748B",marginBottom:"6px",textTransform:"uppercase"}}>Readiness</div><ScoreGauge score={results.overall_readiness_score}/></div>
+            <div style={{background:"#0D1424",border:"1px solid #1E293B",borderRadius:"12px",padding:"18px"}}><p style={{fontSize:"13px",color:"#E2E8F0",lineHeight:1.6,margin:"0 0 12px"}}>{results.overall_summary}</p><div style={{display:"flex",gap:"14px",fontSize:"12px",color:"#94A3B8",flexWrap:"wrap"}}>{results.estimated_compliance_cost&&<span>💰 <strong style={{color:"#F59E0B"}}>{results.estimated_compliance_cost}</strong></span>}{results.compliance_timeline&&<span>⏱ <strong style={{color:"#06B6D4"}}>{results.compliance_timeline}</strong></span>}</div></div>
+          </div>
+
+          <div className="risk-dist-row" style={{marginBottom:"16px"}}>{Object.entries(RISK_TIERS).map(([k,t])=>{const c=(results.systems||[]).filter(s=>s.risk_tier===k).length;return(<div key={k} style={{padding:"12px",borderRadius:"8px",background:c>0?t.color+"10":"#0D1424",border:`1px solid ${c>0?t.color+"30":"#1E293B"}`,textAlign:"center"}}><div style={{fontSize:"24px",fontWeight:700,color:c>0?t.color:"#334155"}}>{c}</div><div style={{fontSize:"10px",color:c>0?t.color:"#475569",fontWeight:600}}>{t.icon} {t.label}</div></div>);})}</div>
+
+          {/* ── CHANGE v7: Lead capture for Discovery (free) users ── */}
+          {!hasPaid && !leadCaptured && (
+            <LeadCaptureCard
+              dismissed={leadDismissed}
+              onDismiss={() => { setLeadDismissed(true); Analytics.track("lead_capture_dismissed"); }}
+              onSubmit={(email) => {
+                setLeadCaptured(true);
+                fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, source: "scanner_results", readiness_score: results?.overall_readiness_score, system_count: results?.systems?.length }) }).catch(() => {});
+                Analytics.track("lead_captured", { source: "results_inline", readiness_score: results?.overall_readiness_score });
+              }}
+            />
+          )}
+
+          {[...(results.systems||[])].sort((a,b)=>(RISK_TIERS[a.risk_tier]?.order??9)-(RISK_TIERS[b.risk_tier]?.order??9)).map((sys,i)=>{
+            const exp=expandedSystem===i; const hasDD = deepDiveResults[sys.name];
+            return(<div key={i} className="fade-up card-hover" role="button" tabIndex={0} aria-expanded={exp} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setExpandedSystem(exp?null:i);if(!exp)Analytics.track("system_expanded",{system:sys.name,risk_tier:sys.risk_tier});}}} onClick={()=>{setExpandedSystem(exp?null:i);if(!exp)Analytics.track("system_expanded",{system:sys.name,risk_tier:sys.risk_tier});}} style={{background:"#0D1424",border:`1px solid ${hasDD?"#8B5CF630":"#1E293B"}`,borderRadius:"10px",padding:"14px clamp(12px,2vw,18px)",marginBottom:"8px",cursor:"pointer",animationDelay:`${i*0.06}s`}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px"}}>
+                <div style={{display:"flex",alignItems:"center",gap:"10px",flexWrap:"wrap",flex:1,minWidth:0}}><span style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>{sys.name}</span><RiskBadge tier={sys.risk_tier}/>{hasDD&&<span style={{fontSize:"10px",padding:"2px 8px",borderRadius:"10px",background:"#8B5CF620",color:"#A78BFA",fontWeight:600}}>📋 Deep Dive</span>}</div>
+                <div style={{display:"flex",alignItems:"center",gap:"8px",flexShrink:0}}><span style={{color:"#475569",fontSize:"14px",transform:exp?"rotate(180deg)":"rotate(0)",transition:"transform 0.2s"}}>▾</span></div>
+              </div>
+              {exp&&<div style={{marginTop:"12px",paddingTop:"12px",borderTop:"1px solid #111827"}} onClick={e=>e.stopPropagation()}>
+                <p style={{fontSize:"12px",color:"#94A3B8",lineHeight:1.6,margin:"0 0 12px"}}>{sys.reasoning}</p>
+                <div style={{fontSize:"11px",color:"#64748B",marginBottom:"10px"}}>Effort: <strong style={{color:sys.estimated_effort==="High"?"#EF4444":sys.estimated_effort==="Medium"?"#F59E0B":"#10B981"}}>{sys.estimated_effort}</strong> • {sys.deadline_relevance}</div>
+                <div className="detail-2col">
+                  <div><div style={{fontSize:"10px",fontWeight:700,color:"#94A3B8",textTransform:"uppercase",marginBottom:"5px"}}>Key Obligations</div>{(sys.key_obligations||[]).map((o,j)=><div key={j} style={{fontSize:"11px",color:"#CBD5E1",marginBottom:"3px"}}>• {o}</div>)}</div>
+                  <div><div style={{fontSize:"10px",fontWeight:700,color:"#94A3B8",textTransform:"uppercase",marginBottom:"5px"}}>Priority Actions</div>{(sys.priority_actions||[]).map((a,j)=><div key={j} style={{fontSize:"11px",color:"#CBD5E1",marginBottom:"3px"}}>→ {a}</div>)}</div>
+                </div>
+                {(sys.risk_tier === "HIGH" || sys.risk_tier === "UNACCEPTABLE") && !hasDD && (
+                  <div style={{ marginTop: "12px" }}>
+                    <Button onClick={() => { if (!hasPaid) { requirePayment("deep_dive"); } else { startDeepDive(sys); } }} variant="accent" style={{ fontSize: "12px", padding: "10px 16px" }}>
+                      {hasPaid
+                        ? (sys.risk_tier === "UNACCEPTABLE" ? "Document Prohibition Compliance →" : "🔬 Run Annex IV Deep Dive")
+                        : "🔒 Unlock Deep Dive"}
+                    </Button>
+                  </div>
+                )}
+              </div>}
+            </div>);})}
+
+          <div style={{background:"linear-gradient(135deg,#0D1424,#111B2E)",border:"1px solid #6366F120",borderRadius:"10px",padding:"18px",marginTop:"16px",marginBottom:"16px"}}>
+            <div style={{fontSize:"10px",color:"#06B6D4",marginBottom:"10px",textTransform:"uppercase",fontWeight:600}}>Next Steps</div>
+            {(results.recommended_first_steps||[]).map((s,i)=><div key={i} style={{display:"flex",gap:"10px",marginBottom:"8px"}}><div style={{width:"20px",height:"20px",borderRadius:"50%",flexShrink:0,background:i===0?"linear-gradient(135deg,#06B6D4,#6366F1)":"#1E293B",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"10px",fontWeight:700,color:i===0?"#fff":"#64748B"}}>{i+1}</div><span style={{fontSize:"13px",color:"#E2E8F0",lineHeight:1.5}}>{s}</span></div>)}
+          </div>
+
+          {/* ── CHANGE v7: Bottom PDF button — gated behind payment ── */}
+          <div style={{display:"flex",gap:"10px",justifyContent:"center",flexWrap:"wrap"}}><Button onClick={()=>{if(pdfGenerating)return; if(!hasPaid){requirePayment("pdf");} else {openPDF(null);}}} disabled={pdfGenerating}>{pdfGenerating?<span style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Generating...</span>:hasPaid?"📄 Download PDF":"🔒 Unlock Full Report — €199"}</Button><Button onClick={()=>{setStep(0);setResults(null);setSelectedSystems([]);setSystemDetails({});setExpandedSystem(null);setDeepDiveResults({});setDeepDiveSystem(null);setLeadCaptured(false);setLeadDismissed(false);Analytics.track("new_scan_started",{previous_score:results?.overall_readiness_score});Analytics.startTimer("step_0");}} variant="secondary">New Scan</Button></div>
+          <div style={{fontSize:"10px",color:"#475569",textAlign:"center",marginTop:"16px"}}>AI-generated. Not legal advice. Consult qualified counsel.</div>
+        </div>)}
+
+        {/* ═══ STEP 5: DEEP DIVE SYSTEM SELECT ═══ */}
+        {step === 5 && (
+          <div className="fade-up">
+            <div style={{ marginBottom: "24px" }}>
+              <div style={{ fontSize: "11px", fontWeight: 600, color: "#8B5CF6", letterSpacing: "0.1em", marginBottom: "6px", textTransform: "uppercase" }}>Annex IV Deep Dive</div>
+              <h1 style={{ fontSize: "clamp(22px,4vw,26px)", fontWeight: 700, margin: "0 0 8px" }}>Select a high-risk system to analyze</h1>
+              <p style={{ fontSize: "14px", color: "#64748B", margin: 0 }}>We'll ask detailed questions and generate preliminary Annex IV documentation.</p>
+            </div>
+            {highRiskSystems.map(sys => {
+              const hasDD = deepDiveResults[sys.name];
+              return (
+                <div key={sys.name} className="card-hover" onClick={() => startDeepDive(sys)}
+                  style={{ background: "#0D1424", border: `1px solid ${hasDD ? "#8B5CF630" : "#1E293B"}`, borderRadius: "10px", padding: "16px 20px", marginBottom: "10px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "15px", fontWeight: 600, color: "#E2E8F0" }}>{sys.name}</span>
+                      <RiskBadge tier={sys.risk_tier} />
+                      {hasDD && <span style={{ fontSize: "10px", padding: "2px 8px", borderRadius: "10px", background: "#10B98120", color: "#10B981", fontWeight: 600 }}>✓ Complete</span>}
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#64748B", overflow: "hidden", textOverflow: "ellipsis" }}>{sys.reasoning?.substring(0, 120)}...</div>
+                  </div>
+                  <span style={{ fontSize: "18px", color: "#6366F1", flexShrink: 0 }}>→</span>
+                </div>
+              );
+            })}
+            <div style={{ marginTop: "20px" }}>
+              <Button onClick={() => { setStep(4); Analytics.track("funnel_step_back", { from: 5, to: 4 }); }} variant="secondary">← Back to Dashboard</Button>
+            </div>
+          </div>
+        )}
+
+        {/* ═══ STEP 6: DEEP DIVE QUESTIONNAIRE ═══ */}
+        {step === 6 && deepDiveSystem && (
+          <div className="fade-up">
+            <div style={{ marginBottom: "24px" }}>
+              <div style={{ fontSize: "11px", fontWeight: 600, color: "#8B5CF6", letterSpacing: "0.1em", marginBottom: "6px", textTransform: "uppercase" }}>Annex IV Deep Dive</div>
+              <h1 style={{ fontSize: "clamp(20px,4vw,24px)", fontWeight: 700, margin: "0 0 4px" }}>{deepDiveSystem.name}</h1>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
+                <RiskBadge tier={deepDiveSystem.risk_tier} />
+              </div>
+              <p style={{ fontSize: "13px", color: "#64748B", margin: 0, lineHeight: 1.5 }}>
+                Answer the questions below to generate preliminary Annex IV documentation. Fields marked with * are important for accuracy.
+              </p>
+            </div>
+
+            <div style={{ padding: "12px 16px", borderRadius: "8px", background: "#111827", marginBottom: "20px", fontSize: "12px", color: "#94A3B8" }}>
+              💡 <strong>Tip:</strong> Don't worry about perfection — gaps will be flagged in the analysis.
+            </div>
+
+            {ANNEX_IV_QUESTIONS.map((q, idx) => (
+              <div key={q.id} className="fade-up" style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "clamp(14px,3vw,18px) clamp(16px,3vw,20px)", marginBottom: "12px", animationDelay: `${idx * 0.05}s` }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: "8px" }}>
+                  <label style={{ fontSize: "13px", fontWeight: 600, color: "#E2E8F0" }}>
+                    {q.label} {q.required && <span style={{ color: "#EF4444" }}>*</span>}
+                  </label>
+                  <span style={{ fontSize: "10px", color: "#475569", flexShrink: 0 }}>§{idx + 1}</span>
+                </div>
+                <p style={{ fontSize: "12px", color: "#64748B", margin: "0 0 8px", lineHeight: 1.4 }}>{q.question}</p>
+                <textarea
+                  value={deepDiveAnswers[q.id] || ""}
+                  onChange={e => setDeepDiveAnswers(p => ({ ...p, [q.id]: e.target.value }))}
+                  placeholder={q.placeholder}
+                  aria-required={q.required || false}
+                  rows={3}
+                  maxLength={1000}
+                  style={{ width: "100%", padding: "10px 14px", borderRadius: "8px", border: "1px solid #1E293B", background: "#0B1222", color: "#E2E8F0", fontSize: "12px", outline: "none", resize: "vertical", fontFamily: "'DM Sans',sans-serif", boxSizing: "border-box", lineHeight: 1.5 }}
+                  onFocus={e => e.target.style.borderColor = "#8B5CF6"}
+                  onBlur={e => e.target.style.borderColor = "#1E293B"}
+                />
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "4px" }}>
+                  <span style={{ fontSize: "10px", color: (deepDiveAnswers[q.id] || "").length > 900 ? "#F59E0B" : "#475569", fontFamily: "'DM Sans',sans-serif" }}>
+                    {(deepDiveAnswers[q.id] || "").length}/1000
+                  </span>
+                </div>
+              </div>
+            ))}
+
+            {error && <div style={{ padding: "14px 16px", borderRadius: "10px", background: "#7F1D1D15", border: "1px solid #7F1D1D50", marginBottom: "14px" }}><div style={{ display: "flex", alignItems: "flex-start", gap: "10px" }}><span style={{ fontSize: "18px", flexShrink: 0 }}>⚠️</span><div style={{ flex: 1 }}><div style={{ fontSize: "13px", color: "#F87171", fontWeight: 600, marginBottom: "4px" }}>Deep Dive Failed</div><div style={{ fontSize: "12px", color: "#F8717199", lineHeight: 1.5 }}>{error}</div></div></div><div style={{ marginTop: "10px", display: "flex", gap: "8px" }}><Button onClick={runDeepDive} disabled={deepDiveLoading} style={{ fontSize: "12px", padding: "8px 16px" }}>🔄 Retry</Button><Button onClick={() => setError(null)} variant="secondary" style={{ fontSize: "12px", padding: "8px 16px" }}>Dismiss</Button></div></div>}
+
+            <div className="step-buttons" style={{ marginTop: "20px" }}>
+              <Button onClick={() => { setStep(5); Analytics.track("funnel_step_back", { from: 6, to: 5 }); }} variant="secondary">← Back</Button>
+              <Button onClick={runDeepDive} disabled={deepDiveLoading} variant="accent">
+                {deepDiveLoading ? <span style={{ display: "flex", alignItems: "center", gap: "8px" }}><span style={{ display: "inline-block", width: "14px", height: "14px", border: "2px solid #fff3", borderTopColor: "#fff", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />Generating...</span> : "🔬 Generate Documentation"}
+              </Button>
+            </div>
+            {deepDiveLoading && <div style={{ textAlign: "center", marginTop: "24px", animation: "pulse 2s ease infinite" }}><div style={{ fontSize: "13px", color: "#8B5CF6" }}>Analyzing against Annex IV requirements...</div><div style={{ fontSize: "11px", color: "#475569", marginTop: "6px" }}>This typically takes 20–40 seconds</div></div>}
+          </div>
+        )}
+
+        {/* ═══ STEP 7: DEEP DIVE RESULTS ═══ */}
+        {step === 7 && deepDiveSystem && deepDiveResults[deepDiveSystem.name] && (() => {
+          const dd = deepDiveResults[deepDiveSystem.name];
+          const gradeColor = dd.compliance_grade === "A" ? "#10B981" : dd.compliance_grade === "B" ? "#06B6D4" : dd.compliance_grade === "C" ? "#F59E0B" : "#EF4444";
+          return (
+            <div className="fade-up">
+              <div style={{ marginBottom: "24px" }}>
+                <div style={{ fontSize: "11px", fontWeight: 600, color: "#8B5CF6", letterSpacing: "0.1em", marginBottom: "6px", textTransform: "uppercase" }}>Annex IV Deep Dive — Results</div>
+                <h1 style={{ fontSize: "clamp(20px,4vw,24px)", fontWeight: 700, margin: "0 0 8px" }}>{deepDiveSystem.name}</h1>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <RiskBadge tier={deepDiveSystem.risk_tier} />
+                </div>
+              </div>
+
+              <div className="dd-score-grid" style={{ marginBottom: "20px" }}>
+                <div style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "16px", textAlign: "center" }}>
+                  <div style={{ fontSize: "10px", color: "#64748B", marginBottom: "4px", textTransform: "uppercase" }}>Doc Score</div>
+                  <div style={{ fontSize: "32px", fontWeight: 700, color: gradeColor }}>{dd.compliance_score}<span style={{ fontSize: "14px", color: "#64748B" }}>/100</span></div>
+                  <div style={{ fontSize: "20px", fontWeight: 700, color: gradeColor }}>Grade {dd.compliance_grade}</div>
+                </div>
+                <div style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "16px", textAlign: "center" }}>
+                  <div style={{ fontSize: "10px", color: "#64748B", marginBottom: "4px", textTransform: "uppercase" }}>Time to Ready</div>
+                  <div style={{ fontSize: "32px", fontWeight: 700, color: "#06B6D4" }}>{dd.conformity_readiness?.estimated_weeks_to_ready || "?"}<span style={{ fontSize: "14px", color: "#64748B" }}> wks</span></div>
+                  <div style={{ fontSize: "10px", color: "#64748B", marginTop: "4px" }}>{dd.conformity_readiness?.critical_path_items?.length || 0} critical items</div>
+                </div>
+                <div style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "16px", textAlign: "center" }}>
+                  <div style={{ fontSize: "10px", color: "#64748B", marginBottom: "4px", textTransform: "uppercase" }}>Risk Mitigation</div>
+                  <div style={{ fontSize: "18px", fontWeight: 700, color: dd.risk_management_assessment?.mitigation_adequacy === "Adequate" ? "#10B981" : dd.risk_management_assessment?.mitigation_adequacy === "Partial" ? "#F59E0B" : "#EF4444", marginTop: "8px" }}>
+                    {dd.risk_management_assessment?.mitigation_adequacy || "Unknown"}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ fontSize: "11px", color: "#8B5CF6", fontWeight: 600, textTransform: "uppercase", marginBottom: "10px", letterSpacing: "0.05em" }}>Annex IV Documentation Sections</div>
+              {(dd.annex_iv_sections || []).map((sec, i) => (
+                <div key={i} className="fade-up" style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "clamp(12px,2vw,16px) clamp(14px,3vw,20px)", marginBottom: "10px", animationDelay: `${i * 0.06}s` }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", flexWrap: "wrap", gap: "6px" }}>
+                    <div style={{ fontSize: "13px", fontWeight: 600, color: "#E2E8F0" }}>§{sec.section_number} {sec.title}</div>
+                    <span style={{ fontSize: "10px", padding: "3px 10px", borderRadius: "10px", fontWeight: 600, background: sec.status_color === "green" ? "#10B98120" : sec.status_color === "amber" ? "#F59E0B20" : "#EF444420", color: sec.status_color === "green" ? "#10B981" : sec.status_color === "amber" ? "#F59E0B" : "#EF4444" }}>
+                      {sec.status}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: "12px", color: "#94A3B8", lineHeight: 1.5, margin: "0 0 10px" }}>{sec.content_summary}</p>
+                  {sec.template_text && (
+                    <div style={{ background: "#0B1222", borderLeft: "3px solid #6366F1", padding: "12px 16px", borderRadius: "0 6px 6px 0", marginBottom: "10px" }}>
+                      <div style={{ fontSize: "10px", color: "#6366F1", fontWeight: 600, marginBottom: "4px", textTransform: "uppercase" }}>Draft Template Text</div>
+                      <p style={{ fontSize: "12px", color: "#CBD5E1", lineHeight: 1.6, margin: 0, fontStyle: "italic" }}>{sec.template_text}</p>
+                    </div>
+                  )}
+                  {sec.gaps?.length > 0 && (
+                    <div style={{ fontSize: "11px", color: "#EF4444", marginTop: "6px" }}>
+                      ⚠ Gaps: {sec.gaps.join(" • ")}
+                    </div>
+                  )}
+                  {sec.recommended_evidence?.length > 0 && (
+                    <div style={{ fontSize: "11px", color: "#64748B", marginTop: "4px" }}>
+                      📎 Evidence needed: {sec.recommended_evidence.join(", ")}
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              <div style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "clamp(14px,2vw,18px) clamp(16px,3vw,20px)", marginBottom: "16px", marginTop: "16px" }}>
+                <div style={{ fontSize: "11px", color: "#8B5CF6", fontWeight: 600, textTransform: "uppercase", marginBottom: "12px" }}>Documentation Checklist</div>
+                {(dd.documentation_checklist || []).map((item, i) => (
+                  <div key={i} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 0", borderBottom: i < (dd.documentation_checklist?.length || 0) - 1 ? "1px solid #111827" : "none" }}>
+                    <span style={{ fontSize: "14px", flexShrink: 0 }}>{item.status === "Complete" ? "✅" : item.status === "In Progress" ? "🔄" : "❌"}</span>
+                    <span style={{ flex: 1, fontSize: "12px", color: "#E2E8F0", minWidth: 0 }}>{item.item}</span>
+                    <span style={{ fontSize: "10px", padding: "2px 8px", borderRadius: "10px", fontWeight: 600, flexShrink: 0, background: item.priority === "Critical" ? "#EF444420" : item.priority === "High" ? "#F59E0B20" : "#1E293B", color: item.priority === "Critical" ? "#EF4444" : item.priority === "High" ? "#F59E0B" : "#94A3B8" }}>{item.priority}</span>
+                  </div>
+                ))}
+              </div>
+
+              {dd.fundamental_rights_impact && (
+                <div style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "clamp(14px,2vw,18px) clamp(16px,3vw,20px)", marginBottom: "16px" }}>
+                  <div style={{ fontSize: "11px", color: "#F59E0B", fontWeight: 600, textTransform: "uppercase", marginBottom: "8px" }}>Fundamental Rights Impact</div>
+                  <div style={{ fontSize: "12px", color: "#94A3B8", marginBottom: "8px" }}>Impact Level: <strong style={{ color: dd.fundamental_rights_impact.impact_level === "High" ? "#EF4444" : dd.fundamental_rights_impact.impact_level === "Medium" ? "#F59E0B" : "#10B981" }}>{dd.fundamental_rights_impact.impact_level}</strong></div>
+                  <p style={{ fontSize: "12px", color: "#CBD5E1", lineHeight: 1.5, margin: "0 0 8px" }}>{dd.fundamental_rights_impact.assessment_summary}</p>
+                  <div style={{ fontSize: "11px", color: "#64748B" }}>Affected rights: {(dd.fundamental_rights_impact.affected_rights || []).join(" • ")}</div>
+                </div>
+              )}
+
+              {dd.next_steps?.length > 0 && (
+                <div style={{ background: "linear-gradient(135deg, #0D1424, #111B2E)", border: "1px solid #8B5CF620", borderRadius: "10px", padding: "18px", marginBottom: "16px" }}>
+                  <div style={{ fontSize: "10px", color: "#8B5CF6", marginBottom: "10px", textTransform: "uppercase", fontWeight: 600 }}>Next Steps for This System</div>
+                  {dd.next_steps.map((s, i) => (
+                    <div key={i} style={{ display: "flex", gap: "10px", marginBottom: "6px" }}>
+                      <div style={{ width: "20px", height: "20px", borderRadius: "50%", flexShrink: 0, background: i === 0 ? "#8B5CF6" : "#1E293B", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "10px", fontWeight: 700, color: i === 0 ? "#fff" : "#64748B" }}>{i + 1}</div>
+                      <span style={{ fontSize: "12px", color: "#E2E8F0", lineHeight: 1.5 }}>{s}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: "10px", justifyContent: "center", marginTop: "20px", flexWrap: "wrap" }}>
+                <Button onClick={() => { setStep(5); Analytics.track("deep_dive_analyze_another"); }} variant="accent">Analyze Another System</Button>
+                <Button onClick={() => { setStep(4); Analytics.track("deep_dive_back_to_dashboard"); }} variant="secondary">← Back to Dashboard</Button>
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+    </div>
+  );
+}
+
+export default function ScannerPage() {
+  return (
+    <ScannerErrorBoundary>
+      <VigilAI />
+    </ScannerErrorBoundary>
+  );
+}

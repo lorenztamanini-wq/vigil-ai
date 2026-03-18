@@ -1,0 +1,90 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#050A12"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="200" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#06B6D4"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="textGrad" x1="0" y1="0" x2="600" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#06B6D4"/>
+      <stop offset="50%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="200" cy="300" r="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="1000" cy="400" r="350" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="200" cy="300" r="400" fill="url(#glow1)"/>
+  <circle cx="1000" cy="400" r="350" fill="url(#glow2)"/>
+
+  <!-- Grid pattern -->
+  <g opacity="0.03" stroke="#6366F1" stroke-width="1">
+    <line x1="0" y1="60" x2="1200" y2="60"/><line x1="0" y1="120" x2="1200" y2="120"/>
+    <line x1="0" y1="180" x2="1200" y2="180"/><line x1="0" y1="240" x2="1200" y2="240"/>
+    <line x1="0" y1="300" x2="1200" y2="300"/><line x1="0" y1="360" x2="1200" y2="360"/>
+    <line x1="0" y1="420" x2="1200" y2="420"/><line x1="0" y1="480" x2="1200" y2="480"/>
+    <line x1="0" y1="540" x2="1200" y2="540"/>
+    <line x1="60" y1="0" x2="60" y2="630"/><line x1="120" y1="0" x2="120" y2="630"/>
+    <line x1="180" y1="0" x2="180" y2="630"/><line x1="240" y1="0" x2="240" y2="630"/>
+    <line x1="300" y1="0" x2="300" y2="630"/><line x1="360" y1="0" x2="360" y2="630"/>
+    <line x1="420" y1="0" x2="420" y2="630"/><line x1="480" y1="0" x2="480" y2="630"/>
+    <line x1="540" y1="0" x2="540" y2="630"/><line x1="600" y1="0" x2="600" y2="630"/>
+    <line x1="660" y1="0" x2="660" y2="630"/><line x1="720" y1="0" x2="720" y2="630"/>
+    <line x1="780" y1="0" x2="780" y2="630"/><line x1="840" y1="0" x2="840" y2="630"/>
+    <line x1="900" y1="0" x2="900" y2="630"/><line x1="960" y1="0" x2="960" y2="630"/>
+    <line x1="1020" y1="0" x2="1020" y2="630"/><line x1="1080" y1="0" x2="1080" y2="630"/>
+    <line x1="1140" y1="0" x2="1140" y2="630"/>
+  </g>
+
+  <!-- Logo icon -->
+  <rect x="80" y="80" width="52" height="52" rx="14" fill="url(#accent)"/>
+  <text x="106" y="115" font-size="28" text-anchor="middle" fill="white">🛡</text>
+
+  <!-- Logo text -->
+  <text x="148" y="114" font-family="'DM Sans', sans-serif" font-size="24" font-weight="700" fill="#E2E8F0" letter-spacing="-0.02em">VIGIL <tspan fill="#06B6D4">AI</tspan></text>
+
+  <!-- Main headline -->
+  <text x="80" y="250" font-family="Georgia, 'Instrument Serif', serif" font-size="56" fill="#E2E8F0" letter-spacing="-0.03em" font-weight="400">Is your company ready</text>
+  <text x="80" y="320" font-family="Georgia, 'Instrument Serif', serif" font-size="56" fill="url(#textGrad)" letter-spacing="-0.03em" font-weight="400">for the EU AI Act?</text>
+
+  <!-- Subheading -->
+  <text x="80" y="380" font-family="'DM Sans', sans-serif" font-size="22" fill="#94A3B8" font-weight="300">Free AI-powered compliance scanner. Results in 5 minutes.</text>
+
+  <!-- Deadline badge -->
+  <rect x="80" y="420" width="340" height="44" rx="22" fill="#EF4444" fill-opacity="0.08" stroke="#EF4444" stroke-opacity="0.2"/>
+  <circle cx="106" cy="442" r="5" fill="#EF4444"/>
+  <text x="122" y="448" font-family="'DM Sans', sans-serif" font-size="15" font-weight="600" fill="#F87171">Enforcement deadline: August 2, 2026</text>
+
+  <!-- Stats row -->
+  <g transform="translate(80, 500)">
+    <!-- Risk tiers -->
+    <rect width="160" height="56" rx="10" fill="white" fill-opacity="0.03" stroke="white" stroke-opacity="0.06"/>
+    <text x="80" y="24" font-family="'DM Sans', sans-serif" font-size="11" font-weight="600" fill="#06B6D4" text-anchor="middle" letter-spacing="0.05em">4 RISK TIERS</text>
+    <text x="80" y="44" font-family="'DM Sans', sans-serif" font-size="13" fill="#94A3B8" text-anchor="middle">AI classification</text>
+
+    <rect x="176" width="160" height="56" rx="10" fill="white" fill-opacity="0.03" stroke="white" stroke-opacity="0.06"/>
+    <text x="256" y="24" font-family="'DM Sans', sans-serif" font-size="11" font-weight="600" fill="#06B6D4" text-anchor="middle" letter-spacing="0.05em">PDF REPORT</text>
+    <text x="256" y="44" font-family="'DM Sans', sans-serif" font-size="13" fill="#94A3B8" text-anchor="middle">Board-ready</text>
+
+    <rect x="352" width="160" height="56" rx="10" fill="white" fill-opacity="0.03" stroke="white" stroke-opacity="0.06"/>
+    <text x="432" y="24" font-family="'DM Sans', sans-serif" font-size="11" font-weight="600" fill="#06B6D4" text-anchor="middle" letter-spacing="0.05em">ANNEX IV</text>
+    <text x="432" y="44" font-family="'DM Sans', sans-serif" font-size="13" fill="#94A3B8" text-anchor="middle">Deep dive docs</text>
+  </g>
+
+  <!-- URL -->
+  <text x="80" y="600" font-family="'DM Sans', sans-serif" font-size="16" fill="#475569">vigil-ai.eu</text>
+
+  <!-- Border accent at top -->
+  <rect x="0" y="0" width="1200" height="3" fill="url(#accent)"/>
+</svg>

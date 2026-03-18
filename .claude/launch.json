@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "vigil-dev",
+      "runtimeExecutable": "/Users/massimotamanini/local/node-v20.18.0-darwin-x64/bin/node",
+      "runtimeArgs": ["node_modules/.bin/next", "dev"],
+      "port": 3000
+    }
+  ]
+}
