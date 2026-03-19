@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef, useCallback, Component } from "react";
+import { useUser, UserButton, SignInButton } from "@clerk/nextjs";
 
 // ─── ERROR BOUNDARY ───
 class LandingErrorBoundary extends Component {
@@ -278,6 +279,7 @@ function AvatarStack({ count }) {
 
 // ─── MAIN ───
 function VigilLandingInner() {
+  const { isSignedIn } = useUser();
   const cd = useCountdown("2026-08-02T00:00:00Z");
   const { progress: scrollProgress, scrollY } = useScrollState((depth) => {
     Analytics.track("scroll_depth", { depth });
@@ -505,7 +507,12 @@ function VigilLandingInner() {
         <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How It Works</a>
         <a href="#pricing" onClick={() => setMobileMenuOpen(false)}>Pricing</a>
         <a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a>
-        <a href="#scan" onClick={() => { setMobileMenuOpen(false); trackCTA("mobile_nav_scan", "#scan"); }}
+        {isSignedIn ? (
+          <a href="/dashboard" onClick={() => setMobileMenuOpen(false)}>Dashboard</a>
+        ) : (
+          <a href="/sign-in" onClick={() => setMobileMenuOpen(false)}>Sign In</a>
+        )}
+        <a href={isSignedIn ? "/scanner" : "#scan"} onClick={() => { setMobileMenuOpen(false); trackCTA("mobile_nav_scan", "#scan"); }}
           className="cta-btn" style={{ padding: "14px 36px", borderRadius: "10px", fontSize: "16px", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#06B6D4,#6366F1)" }}>
           Free Compliance Scan →
         </a>
@@ -529,8 +536,15 @@ function VigilLandingInner() {
           <a href="#how-it-works" className="nav-link" style={{ fontSize: "13px", color: "#94A3B8", fontWeight: 500 }}>How It Works</a>
           <a href="#pricing" className="nav-link" style={{ fontSize: "13px", color: "#94A3B8", fontWeight: 500 }}>Pricing</a>
           <a href="#faq" className="nav-link" style={{ fontSize: "13px", color: "#94A3B8", fontWeight: 500 }}>FAQ</a>
-          <a href="/sign-in" className="nav-link" style={{ fontSize: "13px", color: "#94A3B8", fontWeight: 500 }}>Sign In</a>
-          <a href="#scan" onClick={() => trackCTA("nav_scan", "#scan")} className="cta-btn" style={{ padding: "8px 20px", borderRadius: "8px", fontSize: "13px", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#06B6D4,#6366F1)" }}>
+          {isSignedIn ? (
+            <>
+              <a href="/dashboard" className="nav-link" style={{ fontSize: "13px", color: "#94A3B8", fontWeight: 500 }}>Dashboard</a>
+              <UserButton afterSignOutUrl="/" appearance={{ elements: { avatarBox: { width: "30px", height: "30px" } } }} />
+            </>
+          ) : (
+            <a href="/sign-in" className="nav-link" style={{ fontSize: "13px", color: "#94A3B8", fontWeight: 500 }}>Sign In</a>
+          )}
+          <a href={isSignedIn ? "/scanner" : "#scan"} onClick={() => trackCTA("nav_scan", isSignedIn ? "/scanner" : "#scan")} className="cta-btn" style={{ padding: "8px 20px", borderRadius: "8px", fontSize: "13px", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#06B6D4,#6366F1)" }}>
             Free Compliance Scan →
           </a>
         </div>
