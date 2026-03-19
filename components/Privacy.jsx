@@ -97,15 +97,15 @@ export default function PrivacyPolicy() {
 
         {/* Content */}
         <main style={{ flex: 1, minWidth: 0 }}>
-          <P>This Privacy Policy explains how Vigil AI ("we", "us", "our") collects, uses, and protects your personal data when you use our website and compliance scanning service at vigil-ai.eu (the "Service").</P>
+          <P>This Privacy Policy explains how Vigil AI ("we", "us", "our") collects, uses, and protects your personal data when you use our website and compliance scanning service at vigilaiact.com (the "Service").</P>
           <P>We are committed to protecting your privacy and processing your personal data in compliance with the General Data Protection Regulation (EU) 2016/679 ("GDPR") and applicable national data protection laws.</P>
 
           <Section id="who" title="1. Who We Are">
             <P><Strong>Data Controller:</Strong> Vigil AI<br />
             Address: [REGISTERED ADDRESS]<br />
             [MEMBER STATE], European Union<br />
-            Email: privacy@vigil-ai.eu</P>
-            <P>If you have questions about how we process your data, contact us at privacy@vigil-ai.eu.</P>
+            Email: privacy@vigilaiact.com</P>
+            <P>If you have questions about how we process your data, contact us at privacy@vigilaiact.com.</P>
           </Section>
 
           <Section id="collect" title="2. What We Collect">
@@ -187,7 +187,7 @@ export default function PrivacyPolicy() {
               <li><Strong>Object</Strong> to processing (Art. 21)</li>
               <li><Strong>Withdraw consent</Strong> at any time (Art. 7(3))</li>
             </ul>
-            <P>To exercise any of these rights, email us at <a href="mailto:privacy@vigil-ai.eu" style={{ color: "#06B6D4" }}>privacy@vigil-ai.eu</a>. We will respond within 30 days.</P>
+            <P>To exercise any of these rights, email us at <a href="mailto:privacy@vigilaiact.com" style={{ color: "#06B6D4" }}>privacy@vigilaiact.com</a>. We will respond within 30 days.</P>
             <P>You also have the right to lodge a complaint with your national data protection supervisory authority.</P>
           </Section>
 
@@ -217,7 +217,7 @@ export default function PrivacyPolicy() {
           <Section id="contact" title="12. Contact Us">
             <P>For any questions about this Privacy Policy or your personal data:</P>
             <P>
-              Email: <a href="mailto:privacy@vigil-ai.eu" style={{ color: "#06B6D4" }}>privacy@vigil-ai.eu</a><br />
+              Email: <a href="mailto:privacy@vigilaiact.com" style={{ color: "#06B6D4" }}>privacy@vigilaiact.com</a><br />
               Subject line: "Privacy Inquiry"
             </P>
           </Section>

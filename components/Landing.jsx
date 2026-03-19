@@ -348,7 +348,7 @@ function VigilLandingInner() {
       { property: "og:title", content: "Vigil AI — EU AI Act Compliance Scanner" },
       { property: "og:description", content: "AI-powered compliance scanner for the EU AI Act. Classify your AI systems and get your readiness score for free in 5 minutes. Upgrade to a professional Assessment report for €199." },
       { property: "og:type", content: "website" },
-      { property: "og:url", content: "https://vigil-ai.eu" },
+      { property: "og:url", content: "https://vigilaiact.com" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "Vigil AI — EU AI Act Compliance Scanner" },
       { name: "twitter:description", content: "Free compliance scanner for the EU AI Act. Classify your AI systems and get your readiness score in 5 minutes." },
@@ -370,7 +370,7 @@ function VigilLandingInner() {
     });
     let canonical = document.querySelector('link[rel="canonical"]');
     if (!canonical) { canonical = document.createElement("link"); canonical.setAttribute("rel", "canonical"); document.head.appendChild(canonical); created.push(canonical); }
-    canonical.setAttribute("href", "https://vigil-ai.eu");
+    canonical.setAttribute("href", "https://vigilaiact.com");
     return () => created.forEach(el => el.remove());
   }, []);
 
@@ -1004,14 +1004,14 @@ function VigilLandingInner() {
         "@type": "SoftwareApplication",
         "name": "Vigil AI",
         "description": "EU AI Act compliance scanner for mid-market companies. Free AI risk classification and readiness scoring. Professional Assessment report with Annex IV deep dives for €199.",
-        "url": "https://vigil-ai.eu",
+        "url": "https://vigilaiact.com",
         "applicationCategory": "BusinessApplication",
         "operatingSystem": "Web",
         "offers": [
           { "@type": "Offer", "price": "0", "priceCurrency": "EUR", "name": "Free Compliance Scan" },
           { "@type": "Offer", "price": "199", "priceCurrency": "EUR", "name": "Assessment Report", "priceValidUntil": "2026-12-31" }
         ],
-        "creator": { "@type": "Organization", "name": "Vigil AI", "url": "https://vigil-ai.eu" }
+        "creator": { "@type": "Organization", "name": "Vigil AI", "url": "https://vigilaiact.com" }
       }) }} />
     </div>
   );

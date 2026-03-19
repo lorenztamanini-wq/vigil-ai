@@ -118,7 +118,7 @@ export default function CookiePolicy() {
         </aside>
 
         <main style={{ flex: 1, minWidth: 0 }}>
-          <P>This Cookie Policy explains how Vigil AI ("we", "us") uses cookies and similar tracking technologies when you visit vigil-ai.eu (the "Service").</P>
+          <P>This Cookie Policy explains how Vigil AI ("we", "us") uses cookies and similar tracking technologies when you visit vigilaiact.com (the "Service").</P>
 
           <Section id="what" title="1. What Are Cookies">
             <P>Cookies are small text files placed on your device when you visit a website. They are widely used to make websites work efficiently, provide functionality, and give website operators information about usage patterns.</P>
@@ -150,7 +150,7 @@ export default function CookiePolicy() {
           </Section>
 
           <Section id="manage" title="6. Managing Your Cookies">
-            <P><Strong>Cookie consent banner:</Strong> When you first visit the Service, you will see a consent banner that allows you to accept or reject non-essential cookies. You can withdraw consent at any time by clearing your browser cookies or contacting us at privacy@vigil-ai.eu.</P>
+            <P><Strong>Cookie consent banner:</Strong> When you first visit the Service, you will see a consent banner that allows you to accept or reject non-essential cookies. You can withdraw consent at any time by clearing your browser cookies or contacting us at privacy@vigilaiact.com.</P>
             <P><Strong>Browser settings:</Strong> Most browsers allow you to block or delete cookies through their settings. Note that blocking essential cookies may impair the functionality of the Service.</P>
             <P>Common browser cookie settings:</P>
             <ul className="legal-list">
@@ -169,7 +169,7 @@ export default function CookiePolicy() {
           <Section id="contact" title="8. Contact Us">
             <P>For questions about our use of cookies:</P>
             <P>
-              Email: <a href="mailto:privacy@vigil-ai.eu" style={{ color: "#06B6D4" }}>privacy@vigil-ai.eu</a><br />
+              Email: <a href="mailto:privacy@vigilaiact.com" style={{ color: "#06B6D4" }}>privacy@vigilaiact.com</a><br />
               Subject line: "Cookie Inquiry"
             </P>
             <P>For general privacy questions, see our <a href="/privacy" style={{ color: "#06B6D4" }}>Privacy Policy</a>.</P>

@@ -1,5 +1,5 @@
 export default function sitemap() {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://vigil-ai.eu";
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://vigilaiact.com";
   return [
     { url: baseUrl, lastModified: new Date("2026-03-18"), changeFrequency: "weekly", priority: 1 },
     { url: `${baseUrl}/scanner`, lastModified: new Date("2026-03-18"), changeFrequency: "weekly", priority: 0.9 },

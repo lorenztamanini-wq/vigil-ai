@@ -5,7 +5,7 @@ import { createHmac, timingSafeEqual } from "crypto";
  *
  * Setup:
  * 1. In LemonSqueezy dashboard → Settings → Webhooks
- * 2. URL: https://vigil-ai.eu/api/webhook
+ * 2. URL: https://vigilaiact.com/api/webhook
  * 3. Events: order_created
  * 4. Copy the signing secret → add as LEMONSQUEEZY_WEBHOOK_SECRET in .env.local / Vercel
  */

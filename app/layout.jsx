@@ -5,7 +5,7 @@ export const metadata = {
   },
   description:
     "AI-powered compliance scanner for the EU AI Act. Classify your AI systems and get your readiness score for free in 5 minutes.",
-  metadataBase: new URL("https://vigil-ai.eu"),
+  metadataBase: new URL("https://vigilaiact.com"),
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.ico",
@@ -15,7 +15,7 @@ export const metadata = {
     title: "Vigil AI — EU AI Act Compliance Scanner",
     description:
       "AI-powered compliance scanner for the EU AI Act. Classify your AI systems and get your readiness score for free in 5 minutes. Upgrade to a professional Assessment report for €199.",
-    url: "https://vigil-ai.eu",
+    url: "https://vigilaiact.com",
     siteName: "Vigil AI",
     type: "website",
     images: [
@@ -64,7 +64,7 @@ export default function RootLayout({ children }) {
             Replace data-domain with your actual domain after DNS setup. */}
         <script
           defer
-          data-domain="vigil-ai.eu"
+          data-domain="vigilaiact.com"
           src="https://plausible.io/js/script.js"
         />
       </head>

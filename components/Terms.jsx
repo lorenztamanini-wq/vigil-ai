@@ -95,7 +95,7 @@ export default function TermsOfService() {
         </aside>
 
         <main style={{ flex: 1, minWidth: 0 }}>
-          <P>These Terms of Service ("Terms") govern your access to and use of the Vigil AI website and compliance scanning service at vigil-ai.eu (the "Service"). By accessing or using the Service, you agree to be bound by these Terms.</P>
+          <P>These Terms of Service ("Terms") govern your access to and use of the Vigil AI website and compliance scanning service at vigilaiact.com (the "Service"). By accessing or using the Service, you agree to be bound by these Terms.</P>
 
           <Section id="acceptance" title="1. Acceptance of Terms">
             <P>By accessing or using the Service, you confirm that you are at least 18 years old and have the legal capacity to enter into a binding agreement. If you are using the Service on behalf of an organisation, you represent that you have authority to bind that organisation to these Terms.</P>
@@ -134,7 +134,7 @@ export default function TermsOfService() {
             <P><Strong>Pricing:</Strong> The current price for the Assessment report is displayed at the point of purchase. Prices are in euros (€) and include applicable taxes. We reserve the right to change pricing at any time; any price change will not affect purchases already completed.</P>
             <P><Strong>VAT:</Strong> LemonSqueezy automatically calculates and collects the applicable Value Added Tax (VAT) based on your location. A valid VAT invoice will be provided with your purchase.</P>
             <P><Strong>Delivery:</Strong> The Assessment report features (PDF download, Annex IV deep dives, unlimited systems) are unlocked instantly upon successful payment. Delivery is digital and immediate.</P>
-            <P><Strong>Refunds:</Strong> Because the Service delivers digital content that is accessible immediately upon purchase, you acknowledge that you lose your right of withdrawal under the EU Consumer Rights Directive (2011/83/EU) once the Assessment features are made available to you. However, if you experience a genuine technical issue that prevents you from accessing the features you paid for, contact us at <a href="mailto:legal@vigil-ai.eu" style={{ color: "#06B6D4" }}>legal@vigil-ai.eu</a> and we will work to resolve the issue or provide a refund at our discretion.</P>
+            <P><Strong>Refunds:</Strong> Because the Service delivers digital content that is accessible immediately upon purchase, you acknowledge that you lose your right of withdrawal under the EU Consumer Rights Directive (2011/83/EU) once the Assessment features are made available to you. However, if you experience a genuine technical issue that prevents you from accessing the features you paid for, contact us at <a href="mailto:legal@vigilaiact.com" style={{ color: "#06B6D4" }}>legal@vigilaiact.com</a> and we will work to resolve the issue or provide a refund at our discretion.</P>
             <P><Strong>Chargebacks:</Strong> If you believe a charge was made in error, please contact us before initiating a chargeback with your bank, so we can resolve the issue directly.</P>
           </Section>
 
@@ -195,7 +195,7 @@ export default function TermsOfService() {
           <Section id="contact" title="13. Contact Us">
             <P>For questions about these Terms:</P>
             <P>
-              Email: <a href="mailto:legal@vigil-ai.eu" style={{ color: "#06B6D4" }}>legal@vigil-ai.eu</a><br />
+              Email: <a href="mailto:legal@vigilaiact.com" style={{ color: "#06B6D4" }}>legal@vigilaiact.com</a><br />
               Subject line: "Terms Inquiry"
             </P>
           </Section>
