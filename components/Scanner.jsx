@@ -150,28 +150,21 @@ function loadHtml2Pdf() {
 }
 
 // ─── PADDLE INTEGRATION ───
+import { initializePaddle } from "@paddle/paddle-js";
+
 const PADDLE_CLIENT_TOKEN = process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN || "";
 const PADDLE_PRICE_ID = process.env.NEXT_PUBLIC_PADDLE_PRICE_ID || "";
-const PADDLE_ENV = process.env.NEXT_PUBLIC_PADDLE_ENV || "sandbox"; // "sandbox" or "production"
+const PADDLE_ENV = process.env.NEXT_PUBLIC_PADDLE_ENV || "sandbox";
 
-function loadPaddle() {
-  return new Promise((resolve, reject) => {
-    if (window.Paddle) return resolve(window.Paddle);
-    const script = document.createElement("script");
-    script.src = "https://cdn.paddle.com/paddle/v2/paddle.js";
-    script.defer = true;
-    script.onload = () => {
-      if (window.Paddle) {
-        window.Paddle.Environment.set(PADDLE_ENV === "production" ? "production" : "sandbox");
-        window.Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN });
-        resolve(window.Paddle);
-      } else {
-        reject(new Error("Paddle failed to initialize"));
-      }
-    };
-    script.onerror = () => reject(new Error("Failed to load checkout"));
-    document.head.appendChild(script);
+let paddleInstance = null;
+
+async function loadPaddle() {
+  if (paddleInstance) return paddleInstance;
+  paddleInstance = await initializePaddle({
+    environment: PADDLE_ENV === "production" ? "production" : "sandbox",
+    token: PADDLE_CLIENT_TOKEN,
   });
+  return paddleInstance;
 }
 
 // ─── HELPERS ───
@@ -695,8 +688,8 @@ function VigilAI() {
     setCheckoutLoading(true);
     Analytics.track("paywall_checkout_clicked", { feature });
     try {
-      await loadPaddle();
-      window.Paddle.Checkout.open({
+      const paddle = await loadPaddle();
+      paddle.Checkout.open({
         items: [{ priceId: PADDLE_PRICE_ID, quantity: 1 }],
         settings: {
           displayMode: "overlay",
