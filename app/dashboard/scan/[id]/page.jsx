@@ -202,7 +202,7 @@ export default function SavedScanPage() {
             const exp = expandedSystem === i;
             const rc = RISK_COLORS[sys.risk_tier] || "#94A3B8";
             return (
-              <div key={i} style={{ borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: `1px solid ${rc}25`, cursor: "pointer" }} onClick={() => setExpandedSystem(exp ? null : i)}>
+              <div key={i} style={{ borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: `1px solid ${rc}25`, cursor: "pointer", transition: "border-color 0.2s, transform 0.15s" }} onMouseEnter={e => { e.currentTarget.style.borderColor = rc + "50"; e.currentTarget.style.transform = "translateY(-1px)"; }} onMouseLeave={e => { e.currentTarget.style.borderColor = rc + "25"; e.currentTarget.style.transform = "translateY(0)"; }} onClick={() => setExpandedSystem(exp ? null : i)}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 18px", gap: "10px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", flex: 1 }}>
                     <span style={{ fontSize: "14px", fontWeight: 600 }}>{sys.name}</span>

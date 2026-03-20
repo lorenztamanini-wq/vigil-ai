@@ -473,16 +473,21 @@ function LeadCaptureCard({ onSubmit, dismissed, onDismiss }) {
 // ─── SAVE RESULTS PROMPT (auth-aware) ───
 function SaveResultsPrompt({ saved, isLoggedIn }) {
   if (saved) return (
-    <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 16px", borderRadius: "8px", background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,129,0.15)", marginBottom: "14px" }}>
+    <div className="fade-up" style={{ display: "flex", alignItems: "center", gap: "10px", padding: "12px 16px", borderRadius: "8px", background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,129,0.15)", marginBottom: "14px" }}>
       <span style={{ fontSize: "16px" }}>✅</span>
-      <div>
+      <div style={{ flex: 1 }}>
         <div style={{ fontSize: "13px", fontWeight: 600, color: "#10B981" }}>Results saved to your dashboard</div>
         <a href="/dashboard" style={{ fontSize: "11px", color: "#06B6D4", textDecoration: "none" }}>View dashboard →</a>
       </div>
     </div>
   );
 
-  if (isLoggedIn) return null; // auto-saved silently
+  if (isLoggedIn) return (
+    <div style={{ display: "flex", alignItems: "center", gap: "6px", padding: "8px 14px", borderRadius: "8px", background: "rgba(255,255,255,0.02)", marginBottom: "14px" }}>
+      <span style={{ display: "inline-block", width: "6px", height: "6px", borderRadius: "50%", background: "#10B981", animation: "pulse 2s ease infinite" }} />
+      <span style={{ fontSize: "11px", color: "#64748B" }}>Auto-saving to your dashboard...</span>
+    </div>
+  );
 
   return (
     <div style={{ padding: "14px 18px", borderRadius: "10px", marginBottom: "14px", background: "linear-gradient(135deg, rgba(6,182,212,0.05), rgba(99,102,241,0.05))", border: "1px solid rgba(99,102,241,0.12)" }}>
@@ -545,11 +550,11 @@ function PaywallModal({ feature, onCheckout, onClose, checkoutLoading }) {
 
         {/* Price + CTA */}
         <div style={{ textAlign: "center", marginBottom: "16px" }}>
-          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: "4px", marginBottom: "4px" }}>
-            <span style={{ fontSize: "36px", fontWeight: 700, color: "#E2E8F0", fontFamily: "'DM Sans',sans-serif" }}>€199</span>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: "6px", marginBottom: "6px" }}>
+            <span style={{ fontSize: "40px", fontWeight: 700, color: "#E2E8F0", fontFamily: "'Instrument Serif', Georgia, serif", letterSpacing: "-0.02em" }}>€199</span>
             <span style={{ fontSize: "14px", color: "#64748B" }}>one-time</span>
           </div>
-          <div style={{ fontSize: "12px", color: "#64748B" }}>What consultants charge €50,000+ for — in minutes</div>
+          <div style={{ fontSize: "12px", color: "#64748B", fontStyle: "italic" }}>What consultants charge €50,000+ for — in minutes</div>
         </div>
 
         <Button onClick={onCheckout} disabled={checkoutLoading} style={{ width: "100%", padding: "14px", fontSize: "15px", fontWeight: 700, borderRadius: "10px" }}>
@@ -1027,8 +1032,12 @@ function VigilAI() {
 
   const goToStep1 = () => {
     setError(null);
-    if (validateStep0()) {
-      setValidationErrors({});
+    const errs = {};
+    if (!companyInfo.name.trim()) errs.name = "Company name is required.";
+    if (!companyInfo.industry) errs.industry = "Please select an industry.";
+    if (!companyInfo.size) errs.size = "Please select company size.";
+    setValidationErrors(errs);
+    if (Object.keys(errs).length === 0) {
       setStep(1);
       Analytics.track("funnel_step_complete", { from: 0, to: 1, step_name: "company_setup", duration_s: Analytics.getElapsed("step_0"), industry: companyInfo.industry, company_size: companyInfo.size });
       Analytics.startTimer("step_1");
@@ -1060,8 +1069,10 @@ function VigilAI() {
         *:focus-visible{outline:2px solid #06B6D4;outline-offset:3px;border-radius:6px;}
         @keyframes spin{to{transform:rotate(360deg);}}
         .fade-up{animation:fadeUp 0.5s ease forwards;}
-        .card-hover{transition:border-color 0.2s,box-shadow 0.2s;}
-        .card-hover:hover{border-color:#6366F150!important;box-shadow:0 0 20px rgba(99,102,241,0.08)!important;}
+        .card-hover{transition:border-color 0.2s,box-shadow 0.2s,transform 0.2s;}
+        .card-hover:hover{border-color:#6366F150!important;box-shadow:0 0 20px rgba(99,102,241,0.08)!important;transform:translateY(-1px);}
+        .sys-card{transition:border-color 0.2s,background 0.2s,transform 0.15s;}
+        .sys-card:hover{border-color:#6366F140!important;background:#111B2E!important;transform:translateY(-1px);}
 
         .sys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .risk-dist-row { display: flex; gap: 8px; }
@@ -1138,7 +1149,7 @@ function VigilAI() {
 
         {/* ═══ STEP 1: SYSTEMS ═══ */}
         {step===1 && (<div className="fade-up"><div style={{marginBottom:"20px"}}><div style={{fontSize:"11px",fontWeight:600,color:"#06B6D4",letterSpacing:"0.1em",marginBottom:"6px",textTransform:"uppercase"}}>Step 2 of 4</div><h1 style={{fontSize:"clamp(22px,4vw,26px)",fontWeight:700,margin:"0 0 8px"}}>Select your AI systems</h1><p style={{fontSize:"14px",color:"#64748B",margin:0}}>Choose all AI systems your company uses or deploys.</p></div>
-          <div className="sys-grid" style={{marginBottom:"16px"}}>{COMMON_AI_SYSTEMS.map(sys=>{const sel=selectedSystems.find(s=>s.name===sys.name);return(<div key={sys.name} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleSystem(sys);}}} onClick={()=>toggleSystem(sys)} className="card-hover" style={{padding:"12px 14px",borderRadius:"10px",cursor:"pointer",background:sel?"#111B2E":"#0D1424",border:`1px solid ${sel?"#6366F150":"#1E293B"}`,WebkitTapHighlightColor:"transparent"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"10px"}}><div style={{flex:1,minWidth:0}}><div style={{fontSize:"13px",fontWeight:600,color:sel?"#E2E8F0":"#94A3B8",marginBottom:"2px"}}>{sys.name}</div><div style={{fontSize:"11px",color:"#475569"}}>{sys.desc}</div></div><div style={{width:"20px",height:"20px",borderRadius:"6px",flexShrink:0,border:`2px solid ${sel?"#6366F1":"#334155"}`,background:sel?"#6366F1":"transparent",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"12px",color:"#fff"}}>{sel&&"✓"}</div></div><div style={{marginTop:"5px"}}><span style={{fontSize:"10px",padding:"2px 7px",borderRadius:"4px",background:"#111827",color:"#64748B"}}>{sys.category}</span></div></div>);})}</div>
+          <div className="sys-grid" style={{marginBottom:"16px"}}>{COMMON_AI_SYSTEMS.map(sys=>{const sel=selectedSystems.find(s=>s.name===sys.name);return(<div key={sys.name} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleSystem(sys);}}} onClick={()=>toggleSystem(sys)} className={`sys-card${sel?" card-hover":""}`} style={{padding:"12px 14px",borderRadius:"10px",cursor:"pointer",background:sel?"#111B2E":"#0D1424",border:`1px solid ${sel?"#6366F150":"#1E293B"}`,WebkitTapHighlightColor:"transparent"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"10px"}}><div style={{flex:1,minWidth:0}}><div style={{fontSize:"13px",fontWeight:600,color:sel?"#E2E8F0":"#94A3B8",marginBottom:"2px"}}>{sys.name}</div><div style={{fontSize:"11px",color:"#475569"}}>{sys.desc}</div></div><div style={{width:"20px",height:"20px",borderRadius:"6px",flexShrink:0,border:`2px solid ${sel?"#6366F1":"#334155"}`,background:sel?"#6366F1":"transparent",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"12px",color:"#fff"}}>{sel&&"✓"}</div></div><div style={{marginTop:"5px"}}><span style={{fontSize:"10px",padding:"2px 7px",borderRadius:"4px",background:"#111827",color:"#64748B"}}>{sys.category}</span></div></div>);})}</div>
           <div style={{display:"flex",gap:"8px",marginBottom:"20px"}}><input value={customSystemName} onChange={e=>setCustomSystemName(e.target.value)} placeholder="Add a custom AI system..." maxLength={100} onKeyDown={e=>e.key==="Enter"&&addCustomSystem()} style={{flex:1,padding:"12px 14px",borderRadius:"8px",border:"1px solid #1E293B",background:"#0B1222",color:"#E2E8F0",fontSize:"13px",outline:"none",fontFamily:"'DM Sans',sans-serif",minWidth:0}}/><Button onClick={addCustomSystem} variant="secondary" style={{padding:"12px 14px",flexShrink:0}}>+ Add</Button></div>
           {selectedSystems.length>0&&<div style={{padding:"10px 14px",borderRadius:"8px",background:!hasPaid&&selectedSystems.length>=DISCOVERY_SYSTEM_LIMIT?"#7F1D1D15":"#111827",border:!hasPaid&&selectedSystems.length>=DISCOVERY_SYSTEM_LIMIT?"1px solid #7F1D1D30":"1px solid transparent",marginBottom:"20px",fontSize:"13px",color:"#94A3B8"}}><strong style={{color:!hasPaid&&selectedSystems.length>=DISCOVERY_SYSTEM_LIMIT?"#F59E0B":"#06B6D4"}}>{selectedSystems.length}</strong>{!hasPaid ? ` / ${DISCOVERY_SYSTEM_LIMIT} systems (Discovery)` : " selected"}{!hasPaid&&selectedSystems.length>=DISCOVERY_SYSTEM_LIMIT&&<span style={{marginLeft:"8px",fontSize:"11px",color:"#F59E0B"}}>— upgrade to add more</span>}</div>}
           {error&&step===1&&<div style={{padding:"10px 14px",borderRadius:"8px",background:"#7F1D1D15",border:"1px solid #7F1D1D50",marginBottom:"14px",fontSize:"12px",color:"#F87171"}}>{error}</div>}
@@ -1149,9 +1160,9 @@ function VigilAI() {
           {selectedSystems.map((sys,idx)=>(<div key={sys.name} className="fade-up" style={{background:"#0D1424",border:"1px solid #1E293B",borderRadius:"12px",padding:"clamp(14px,3vw,18px) clamp(16px,3vw,22px)",marginBottom:"14px",animationDelay:`${idx*0.08}s`}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"14px",flexWrap:"wrap",gap:"8px"}}><div><div style={{fontSize:"15px",fontWeight:600,color:"#E2E8F0"}}>{sys.name}</div><span style={{fontSize:"10px",padding:"2px 7px",borderRadius:"4px",background:"#111827",color:"#64748B"}}>{sys.category}</span></div><span style={{fontSize:"12px",color:"#475569"}}>{idx+1}/{selectedSystems.length}</span></div>
             <div style={{marginBottom:"12px"}}><label style={{display:"block",fontSize:"12px",fontWeight:600,color:"#94A3B8",marginBottom:"5px",letterSpacing:"0.05em",textTransform:"uppercase"}}>How is this used?</label><textarea value={systemDetails[sys.name]?.purpose||""} onChange={e=>updateSD(sys.name,"purpose",e.target.value)} placeholder="Describe the use case..." rows={2} style={{width:"100%",padding:"10px 14px",borderRadius:"8px",border:"1px solid #1E293B",background:"#0B1222",color:"#E2E8F0",fontSize:"13px",outline:"none",resize:"vertical",fontFamily:"'DM Sans',sans-serif",boxSizing:"border-box"}}/></div>
             <Toggle label="Affects individuals' rights or safety" description="Hiring, credit, medical, services access" checked={systemDetails[sys.name]?.affectsRights||false} onChange={v=>updateSD(sys.name,"affectsRights",v)}/>
-            <Toggle label="Makes autonomous decisions" checked={systemDetails[sys.name]?.autonomousDecisions||false} onChange={v=>updateSD(sys.name,"autonomousDecisions",v)}/>
-            <Toggle label="Processes personal/biometric data" checked={systemDetails[sys.name]?.usesPersonalData||false} onChange={v=>updateSD(sys.name,"usesPersonalData",v)}/>
-            <Toggle label="Deployed in EU or serves EU users" checked={systemDetails[sys.name]?.euDeployed!==false} onChange={v=>updateSD(sys.name,"euDeployed",v)}/></div>))}
+            <Toggle label="Makes autonomous decisions" description="Decides without human review or override" checked={systemDetails[sys.name]?.autonomousDecisions||false} onChange={v=>updateSD(sys.name,"autonomousDecisions",v)}/>
+            <Toggle label="Processes personal/biometric data" description="Handles PII, facial data, voice prints, etc." checked={systemDetails[sys.name]?.usesPersonalData||false} onChange={v=>updateSD(sys.name,"usesPersonalData",v)}/>
+            <Toggle label="Deployed in EU or serves EU users" description="Hosted in EU or outputs reach EU individuals" checked={systemDetails[sys.name]?.euDeployed!==false} onChange={v=>updateSD(sys.name,"euDeployed",v)}/></div>))}
           <div className="step-buttons" style={{marginTop:"20px"}}><Button onClick={()=>{setStep(1);Analytics.track("funnel_step_back",{from:2,to:1});}} variant="secondary">← Back</Button><Button onClick={()=>{setStep(3);Analytics.track("funnel_step_complete",{from:2,to:3,step_name:"system_details",duration_s:Analytics.getElapsed("step_2")});Analytics.startTimer("step_3");}}>Review →</Button></div></div>)}
 
         {/* ═══ STEP 3: REVIEW ═══ */}

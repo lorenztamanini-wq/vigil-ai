@@ -157,7 +157,7 @@ function DocumentVault({ scans, hasPaid }) {
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "10px" }}>
           {docs.map((scan, i) => (
-            <div key={i} style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
+            <div key={i} style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)", transition: "border-color 0.2s, transform 0.15s" }} onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(99,102,241,0.3)"; e.currentTarget.style.transform = "translateY(-1px)"; }} onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"; e.currentTarget.style.transform = "translateY(0)"; }}>
               <div style={{ fontSize: "28px", marginBottom: "10px" }}>📑</div>
               <div style={{ fontSize: "12px", fontWeight: 600, color: "#E2E8F0", marginBottom: "3px" }}>{scan.company?.name}</div>
               <div style={{ fontSize: "10px", color: "#64748B", marginBottom: "12px" }}>
@@ -187,7 +187,7 @@ function ScanHistory({ scans }) {
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           {sorted.map((scan) => (
-            <a key={scan.id} href={`/dashboard/scan/${scan.id}`} style={{ padding: "14px 18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)", textDecoration: "none", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+            <a key={scan.id} href={`/dashboard/scan/${scan.id}`} style={{ padding: "14px 18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)", textDecoration: "none", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", transition: "border-color 0.2s, transform 0.15s, box-shadow 0.2s" }} onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(99,102,241,0.3)"; e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.2)"; }} onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"; e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "none"; }}>
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: "13px", fontWeight: 600, color: "#E2E8F0" }}>{scan.company?.name}</div>
                 <div style={{ fontSize: "11px", color: "#64748B", marginTop: "2px" }}>
@@ -280,8 +280,42 @@ export default function Dashboard() {
     : user?.emailAddresses?.[0]?.emailAddress?.[0]?.toUpperCase() || "?";
 
   if (!isLoaded || loading) return (
-    <div style={{ minHeight: "100vh", background: "#050A12", display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ fontSize: "13px", color: "#64748B", fontFamily: "'DM Sans',sans-serif" }}>Loading dashboard...</div>
+    <div style={{ minHeight: "100vh", background: "#050A12", fontFamily: "'DM Sans',sans-serif" }}>
+      <style>{`
+        @keyframes shimmer {
+          0% { background-position: -400px 0; }
+          100% { background-position: 400px 0; }
+        }
+        .shimmer {
+          background: linear-gradient(90deg, rgba(255,255,255,0.02) 25%, rgba(255,255,255,0.06) 50%, rgba(255,255,255,0.02) 75%);
+          background-size: 400px 100%;
+          animation: shimmer 1.8s ease-in-out infinite;
+          border-radius: 8px;
+        }
+      `}</style>
+      <div style={{ padding: "14px 24px", borderBottom: "1px solid rgba(255,255,255,0.06)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div className="shimmer" style={{ width: "120px", height: "30px" }} />
+        <div style={{ display: "flex", gap: "12px" }}>
+          <div className="shimmer" style={{ width: "100px", height: "34px", borderRadius: "8px" }} />
+          <div className="shimmer" style={{ width: "32px", height: "32px", borderRadius: "50%" }} />
+        </div>
+      </div>
+      <div style={{ maxWidth: "960px", margin: "0 auto", padding: "40px 24px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", marginBottom: "32px" }}>
+          <div className="shimmer" style={{ width: "52px", height: "52px", borderRadius: "50%" }} />
+          <div>
+            <div className="shimmer" style={{ width: "180px", height: "20px", marginBottom: "8px" }} />
+            <div className="shimmer" style={{ width: "240px", height: "14px" }} />
+          </div>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px", marginBottom: "32px" }}>
+          {[1,2,3,4].map(i => <div key={i} className="shimmer" style={{ height: "100px", borderRadius: "12px" }} />)}
+        </div>
+        <div className="shimmer" style={{ height: "120px", borderRadius: "12px", marginBottom: "32px" }} />
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          {[1,2,3].map(i => <div key={i} className="shimmer" style={{ height: "60px", borderRadius: "10px" }} />)}
+        </div>
+      </div>
     </div>
   );
 
