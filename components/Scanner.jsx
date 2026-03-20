@@ -350,48 +350,66 @@ export function generatePDFReport(results, companyInfo, selectedSystems, systemD
     }).join("");
   }
 
-  // ── CHANGE v6: Removed .no-print overlay buttons — no longer needed with direct download ──
+  // ── PDF HTML TEMPLATE ──
+  // Uses fixed pixel values instead of vh/clamp for html2canvas compatibility.
+  // A4 at 96dpi = 794×1123px. Container is 794px wide; cover is 1123px tall.
+  const totalPages = 3 + (deepDiveSections ? Object.keys(deepDiveResults).length : 0);
+  const pageFooter = (pageNum) => `<div style="padding:8px 60px;display:flex;justify-content:space-between;font-size:9px;color:#94a3b8;border-top:1px solid #e2e8f0;"><span>VIGIL AI — ${escapeHtml(companyInfo.name)}</span><span>${refId}</span><span>Page ${pageNum}</span></div>`;
+
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EU AI Act Report — ${escapeHtml(companyInfo.name)}</title>
-<style>@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap');*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'DM Sans',sans-serif;color:#1e293b;background:#fff;line-height:1.5;}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}.page-break{page-break-before:always;}}@media(max-width:600px){.pdf-grid-4{grid-template-columns:1fr 1fr!important;}.pdf-grid-2{grid-template-columns:1fr!important;}.pdf-cover{padding:40px 24px!important;}.pdf-section{padding:32px 20px!important;}}</style></head><body>
-<div class="pdf-cover" style="min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:60px;background:linear-gradient(135deg,#080e1a,#0f172a);color:#fff;">
-  <div style="display:flex;align-items:center;gap:12px;margin-bottom:40px;"><div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#6366f1);display:flex;align-items:center;justify-content:center;font-size:20px;">🛡</div><span style="font-size:22px;font-weight:700;">VIGIL <span style="color:#06b6d4;">AI</span></span></div>
-  <div style="font-size:11px;font-weight:600;color:#06b6d4;letter-spacing:0.15em;text-transform:uppercase;margin-bottom:12px;">EU AI Act Compliance Assessment${deepDiveSections ? " + Annex IV Deep Dive" : ""}</div>
-  <h1 style="font-size:clamp(28px,5vw,42px);font-weight:700;letter-spacing:-0.03em;line-height:1.15;margin-bottom:16px;">${escapeHtml(companyInfo.name)}</h1>
-  <h2 style="font-size:clamp(16px,3vw,22px);font-weight:400;color:#94a3b8;margin-bottom:40px;">AI Systems Risk Classification & Compliance Report</h2>
-  <div style="display:flex;gap:32px;font-size:13px;color:#64748b;flex-wrap:wrap;"><div><strong style="color:#e2e8f0;">Date:</strong> ${dateStr}</div><div><strong style="color:#e2e8f0;">Ref:</strong> ${refId}</div><div><strong style="color:#e2e8f0;">Systems:</strong> ${totalSystems}</div></div>
-  <div style="margin-top:40px;padding:20px;border-radius:10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
-    <div style="text-align:center;"><div style="font-size:48px;font-weight:700;color:${scoreColor};">${results.overall_readiness_score}</div><div style="font-size:12px;color:#94a3b8;">/100 Readiness</div></div>
-    <div style="width:1px;height:50px;background:rgba(255,255,255,0.1);"></div>
-    <div style="flex:1;min-width:200px;"><div style="font-size:14px;font-weight:600;color:${scoreColor};margin-bottom:4px;">${scoreLabel}</div><div style="font-size:12px;color:#94a3b8;line-height:1.5;">${escapeHtml(results.overall_summary)}</div></div>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'DM Sans',Arial,Helvetica,sans-serif;color:#1e293b;background:#fff;line-height:1.5;-webkit-font-smoothing:antialiased;}
+@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}.page-break{page-break-before:always;}}
+</style></head><body>
+<div style="height:1123px;display:flex;flex-direction:column;padding:60px;background:linear-gradient(135deg,#080e1a,#0f172a);color:#fff;">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:40px;"><div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#6366f1);display:flex;align-items:center;justify-content:center;font-size:20px;">🛡</div><span style="font-size:22px;font-weight:700;letter-spacing:-0.01em;">VIGIL <span style="color:#06b6d4;">AI</span></span></div>
+  <div style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+    <div style="font-size:11px;font-weight:600;color:#06b6d4;letter-spacing:0.15em;text-transform:uppercase;margin-bottom:12px;">EU AI Act Compliance Assessment${deepDiveSections ? " + Annex IV Deep Dive" : ""}</div>
+    <h1 style="font-size:38px;font-weight:700;letter-spacing:-0.03em;line-height:1.15;margin-bottom:16px;">${escapeHtml(companyInfo.name)}</h1>
+    <h2 style="font-size:20px;font-weight:400;color:#94a3b8;margin-bottom:40px;">AI Systems Risk Classification & Compliance Report</h2>
+    <div style="display:flex;gap:32px;font-size:13px;color:#64748b;flex-wrap:wrap;"><div><strong style="color:#e2e8f0;">Date:</strong> ${dateStr}</div><div><strong style="color:#e2e8f0;">Ref:</strong> ${refId}</div><div><strong style="color:#e2e8f0;">Systems:</strong> ${totalSystems}</div></div>
+    <div style="margin-top:40px;padding:20px;border-radius:10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+      <div style="text-align:center;"><div style="font-size:48px;font-weight:700;color:${scoreColor};">${results.overall_readiness_score}</div><div style="font-size:12px;color:#94a3b8;">/100 Readiness</div></div>
+      <div style="width:1px;height:50px;background:rgba(255,255,255,0.1);"></div>
+      <div style="flex:1;min-width:200px;"><div style="font-size:14px;font-weight:600;color:${scoreColor};margin-bottom:4px;">${scoreLabel}</div><div style="font-size:12px;color:#94a3b8;line-height:1.5;">${escapeHtml(results.overall_summary)}</div></div>
+    </div>
   </div>
-  <div style="margin-top:auto;padding-top:40px;font-size:10px;color:#475569;border-top:1px solid rgba(255,255,255,0.05);">CONFIDENTIAL — Prepared by Vigil AI • AI-generated, not legal advice.</div>
+  <div style="padding-top:30px;font-size:10px;color:#475569;border-top:1px solid rgba(255,255,255,0.05);">CONFIDENTIAL — Prepared by Vigil AI • AI-generated, not legal advice.</div>
 </div>
-<div class="page-break pdf-section" style="padding:50px 60px;">
+<div class="page-break" style="padding:50px 60px 20px;">
   <div style="font-size:11px;font-weight:600;color:#06b6d4;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Section 1</div>
   <h2 style="font-size:26px;font-weight:700;margin-bottom:24px;color:#0f172a;">Executive Summary</h2>
-  <div class="pdf-grid-4" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;margin-bottom:28px;">
-    ${Object.entries(RISK_TIERS).map(([k,t])=>`<div style="padding:16px;border-radius:8px;background:${t.color}08;border:1px solid ${t.color}20;text-align:center;"><div style="font-size:32px;font-weight:700;color:${t.color};">${riskCounts[k]}</div><div style="font-size:11px;color:${t.color};font-weight:600;">${t.icon} ${t.label}</div></div>`).join("")}
+  <div style="display:flex;gap:14px;margin-bottom:28px;">
+    ${Object.entries(RISK_TIERS).map(([k,t])=>`<div style="flex:1;padding:16px;border-radius:8px;background:${t.color}08;border:1px solid ${t.color}20;text-align:center;"><div style="font-size:32px;font-weight:700;color:${t.color};">${riskCounts[k]}</div><div style="font-size:11px;color:${t.color};font-weight:600;">${t.icon} ${t.label}</div></div>`).join("")}
   </div>
   <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:20px;margin-bottom:24px;">
-    <table style="width:100%;font-size:13px;"><tr><td style="color:#64748b;padding:4px 0;width:160px;">Company</td><td style="font-weight:600;">${escapeHtml(companyInfo.name)}</td></tr><tr><td style="color:#64748b;padding:4px 0;">Industry</td><td>${escapeHtml(companyInfo.industry)}</td></tr><tr><td style="color:#64748b;padding:4px 0;">Size</td><td>${escapeHtml(companyInfo.size)}</td></tr><tr><td style="color:#64748b;padding:4px 0;">Est. Cost</td><td style="font-weight:600;color:#d97706;">${results.estimated_compliance_cost||"Contact for estimate"}</td></tr></table>
+    <table style="width:100%;font-size:13px;border-collapse:collapse;"><tr><td style="color:#64748b;padding:6px 0;width:160px;">Company</td><td style="font-weight:600;">${escapeHtml(companyInfo.name)}</td></tr><tr><td style="color:#64748b;padding:6px 0;">Industry</td><td>${escapeHtml(companyInfo.industry)}</td></tr><tr><td style="color:#64748b;padding:6px 0;">Size</td><td>${escapeHtml(companyInfo.size)}</td></tr><tr><td style="color:#64748b;padding:6px 0;">EU Presence</td><td>${escapeHtml(companyInfo.euPresence || "Yes")}</td></tr><tr><td style="color:#64748b;padding:6px 0;">Est. Compliance Cost</td><td style="font-weight:600;color:#d97706;">${results.estimated_compliance_cost||"Contact for estimate"}</td></tr></table>
   </div>
-  ${(results.top_3_risks||[]).map((r,i)=>`<div style="display:flex;gap:10px;margin-bottom:8px;"><div style="width:22px;height:22px;border-radius:50%;background:#ef444420;color:#ef4444;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i+1}</div><div style="font-size:13px;color:#334155;">${escapeHtml(r)}</div></div>`).join("")}
-  ${highRiskCount>0?`<div style="padding:16px 20px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;margin-top:20px;"><div style="font-size:13px;font-weight:600;color:#dc2626;">⚠ ${highRiskCount} high-risk systems require action before August 2, 2026. Fines up to 7% of global revenue.</div></div>`:''}
+  <div style="margin-bottom:20px;">
+    <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:10px;">Top Risks</div>
+    ${(results.top_3_risks||[]).map((r,i)=>`<div style="display:flex;gap:10px;margin-bottom:8px;"><div style="width:22px;height:22px;border-radius:50%;background:#ef444420;color:#ef4444;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i+1}</div><div style="font-size:13px;color:#334155;line-height:1.5;">${escapeHtml(r)}</div></div>`).join("")}
+  </div>
+  ${highRiskCount>0?`<div style="padding:16px 20px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;margin-top:10px;"><div style="font-size:13px;font-weight:600;color:#dc2626;">⚠ ${highRiskCount} high-risk system${highRiskCount>1?"s":""} require${highRiskCount===1?"s":""} action before August 2, 2026. Fines up to 7% of global revenue.</div></div>`:''}
 </div>
-<div class="page-break pdf-section" style="padding:50px 60px;">
+${pageFooter(2)}
+<div class="page-break" style="padding:50px 60px 20px;">
   <div style="font-size:11px;font-weight:600;color:#06b6d4;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Section 2</div>
   <h2 style="font-size:26px;font-weight:700;margin-bottom:24px;color:#0f172a;">System Classifications</h2>
   ${systemRows}
 </div>
+${pageFooter(3)}
 ${deepDiveSections}
-<div class="page-break pdf-section" style="padding:50px 60px;">
+<div class="page-break" style="padding:50px 60px 20px;">
   <div style="font-size:11px;font-weight:600;color:#06b6d4;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Action Plan</div>
   <h2 style="font-size:26px;font-weight:700;margin-bottom:24px;color:#0f172a;">Recommended Next Steps</h2>
   ${(results.recommended_first_steps||[]).map((s,i)=>`<div style="display:flex;gap:14px;margin-bottom:16px;padding:14px 18px;border-radius:8px;background:${i===0?'linear-gradient(135deg,#06b6d410,#6366f110)':'#f8fafc'};border:1px solid ${i===0?'#6366f130':'#e2e8f0'};"><div style="width:28px;height:28px;border-radius:50%;background:${i===0?'linear-gradient(135deg,#06b6d4,#6366f1)':'#e2e8f0'};color:${i===0?'#fff':'#64748b'};font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i+1}</div><div style="font-size:14px;color:#1e293b;line-height:1.6;padding-top:4px;">${escapeHtml(s)}</div></div>`).join("")}
 </div>
-<div style="padding:40px;background:#f8fafc;border-top:1px solid #e2e8f0;">
-  <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;"><div style="width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#06b6d4,#6366f1);display:flex;align-items:center;justify-content:center;font-size:14px;">🛡</div><span style="font-size:16px;font-weight:700;">VIGIL <span style="color:#06b6d4;">AI</span></span></div>
-  <div style="font-size:11px;color:#94a3b8;">Report ID: ${refId} • Generated: ${dateStr} • © ${now.getFullYear()} Vigil AI • Not legal advice.</div>
+<div style="padding:30px 60px;background:#f8fafc;border-top:1px solid #e2e8f0;">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;"><div style="width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#06b6d4,#6366f1);display:flex;align-items:center;justify-content:center;font-size:14px;">🛡</div><span style="font-size:16px;font-weight:700;letter-spacing:-0.01em;">VIGIL <span style="color:#06b6d4;">AI</span></span></div>
+  <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">Report ID: ${refId} • Generated: ${dateStr} • © ${now.getFullYear()} Vigil AI</div>
+  <div style="font-size:10px;color:#cbd5e1;">This report is AI-generated and does not constitute legal advice. Consult qualified legal counsel for compliance decisions.</div>
 </div></body></html>`;
   return { html, refId };
 }
