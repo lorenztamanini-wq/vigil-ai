@@ -19,7 +19,7 @@ if (fs.existsSync(envPath)) {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // Allow html2pdf.js and LemonSqueezy external scripts
+  // Allow html2pdf.js and Paddle external scripts
   async headers() {
     return [
       {
@@ -29,12 +29,12 @@ const nextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://app.lemonsqueezy.com https://plausible.io https://*.clerk.accounts.dev https://*.clerk.dev https://clerk.dev",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.paddle.com https://plausible.io https://*.clerk.accounts.dev https://*.clerk.dev https://clerk.dev",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.clerk.accounts.dev",
               "font-src 'self' https://fonts.gstatic.com",
-              "img-src 'self' data: blob: https://img.clerk.com https://*.clerk.com https://*.clerk.dev https://*.gravatar.com",
-              "connect-src 'self' https://api.anthropic.com https://app.lemonsqueezy.com https://plausible.io https://*.clerk.accounts.dev https://*.clerk.dev https://clerk.dev https://api.clerk.com",
-              "frame-src https://app.lemonsqueezy.com https://*.clerk.accounts.dev https://*.clerk.dev",
+              "img-src 'self' data: blob: https://img.clerk.com https://*.clerk.com https://*.clerk.dev https://*.gravatar.com https://*.paddle.com",
+              "connect-src 'self' https://api.anthropic.com https://*.paddle.com https://checkout.paddle.com https://plausible.io https://*.clerk.accounts.dev https://*.clerk.dev https://clerk.dev https://api.clerk.com",
+              "frame-src https://*.paddle.com https://checkout.paddle.com https://*.clerk.accounts.dev https://*.clerk.dev",
               "worker-src 'self' blob:",
             ].join("; "),
           },

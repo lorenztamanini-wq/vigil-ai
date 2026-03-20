@@ -20,7 +20,7 @@ export async function POST(request) {
   }
 
   const ip = getClientIP(request);
-  const { allowed, remaining, resetAt } = checkRateLimit(`deepdive:${ip}`, MAX_DEEPDIVE, WINDOW_MS);
+  const { allowed, remaining, resetAt } = await checkRateLimit(`deepdive:${ip}`, MAX_DEEPDIVE, WINDOW_MS);
 
   if (!allowed) {
     return Response.json(

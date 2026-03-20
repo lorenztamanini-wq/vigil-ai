@@ -12,7 +12,7 @@ export async function POST(request) {
 
   // Rate limit: 3 submissions per IP per day
   const ip = getClientIP(request);
-  const { allowed } = checkRateLimit(`leads:${ip}`, 3, 24 * 60 * 60 * 1000);
+  const { allowed } = await checkRateLimit(`leads:${ip}`, 3, 24 * 60 * 60 * 1000);
   if (!allowed) {
     return Response.json({ error: "Too many submissions." }, { status: 429 });
   }

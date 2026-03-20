@@ -1,46 +1,75 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
 /**
- * LemonSqueezy webhook endpoint for server-side payment verification.
+ * Paddle webhook endpoint for server-side payment verification.
  *
  * Setup:
- * 1. In LemonSqueezy dashboard → Settings → Webhooks
+ * 1. In Paddle dashboard → Developer Tools → Notifications
  * 2. URL: https://vigilaiact.com/api/webhook
- * 3. Events: order_created
- * 4. Copy the signing secret → add as LEMONSQUEEZY_WEBHOOK_SECRET in .env.local / Vercel
+ * 3. Events: transaction.completed
+ * 4. Copy the webhook secret → add as PADDLE_WEBHOOK_SECRET in .env.local / Vercel
  */
 
 // In-memory deduplication for replay attack prevention (cleared after 6 min)
 const processedEvents = new Set();
 
+/**
+ * Verify Paddle webhook signature (HMAC-SHA256).
+ * Paddle signs the raw body with the webhook secret and sends it in `paddle-signature` header.
+ * Format: ts=TIMESTAMP;h1=HASH
+ */
+function verifyPaddleSignature(rawBody, signatureHeader, secret) {
+  if (!signatureHeader || !secret) return false;
+
+  // Parse ts= and h1= from the header
+  const parts = {};
+  for (const part of signatureHeader.split(";")) {
+    const [key, val] = part.split("=");
+    if (key && val) parts[key.trim()] = val.trim();
+  }
+
+  const ts = parts.ts;
+  const h1 = parts.h1;
+  if (!ts || !h1) return false;
+
+  // Reject timestamps older than 5 minutes (replay protection)
+  const timestampAge = Math.abs(Date.now() / 1000 - parseInt(ts, 10));
+  if (timestampAge > 300) return false;
+
+  // Compute expected signature: HMAC-SHA256(ts:rawBody)
+  const signedPayload = `${ts}:${rawBody}`;
+  const expectedHash = createHmac("sha256", secret)
+    .update(signedPayload)
+    .digest("hex");
+
+  const sigBuf = Buffer.from(h1, "utf8");
+  const expectedBuf = Buffer.from(expectedHash, "utf8");
+  if (sigBuf.length !== expectedBuf.length) return false;
+  return timingSafeEqual(sigBuf, expectedBuf);
+}
+
 export async function POST(request) {
   const contentLength = parseInt(request.headers.get("content-length") || "0");
   if (contentLength > 50_000) return Response.json({ error: "Request too large." }, { status: 413 });
 
-  const WEBHOOK_SECRET = process.env.LEMONSQUEEZY_WEBHOOK_SECRET;
+  const WEBHOOK_SECRET = process.env.PADDLE_WEBHOOK_SECRET;
 
   if (!WEBHOOK_SECRET) {
-    console.error("[WEBHOOK] LEMONSQUEEZY_WEBHOOK_SECRET not configured");
+    console.error("[WEBHOOK] PADDLE_WEBHOOK_SECRET not configured");
     return Response.json({ error: "Webhook not configured" }, { status: 500 });
   }
 
   // Read raw body for signature verification
   const rawBody = await request.text();
-  const signature = request.headers.get("x-signature");
+  const signatureHeader = request.headers.get("paddle-signature");
 
-  if (!signature) {
+  if (!signatureHeader) {
     return Response.json({ error: "Missing signature" }, { status: 401 });
   }
 
-  // Verify HMAC-SHA256 signature (timing-safe comparison)
-  const expectedSignature = createHmac("sha256", WEBHOOK_SECRET)
-    .update(rawBody)
-    .digest("hex");
-
-  const sigBuf = Buffer.from(signature, "utf8");
-  const expectedBuf = Buffer.from(expectedSignature, "utf8");
-  if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) {
-    console.error("[WEBHOOK] Invalid signature");
+  // Verify HMAC-SHA256 signature
+  if (!verifyPaddleSignature(rawBody, signatureHeader, WEBHOOK_SECRET)) {
+    console.error("[WEBHOOK] Invalid Paddle signature");
     return Response.json({ error: "Invalid signature" }, { status: 401 });
   }
 
@@ -52,17 +81,8 @@ export async function POST(request) {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  // Reject events older than 5 minutes (replay attack prevention)
-  const eventTimestamp = payload.meta?.event_created_at
-    ? new Date(payload.meta.event_created_at).getTime()
-    : null;
-  if (eventTimestamp && Date.now() - eventTimestamp > 5 * 60 * 1000) {
-    console.warn("Webhook rejected: event timestamp too old", payload.meta?.event_created_at);
-    return Response.json({ error: "Event expired." }, { status: 400 });
-  }
-
   // Deduplicate: reject already-processed event IDs
-  const eventId = payload.data?.id;
+  const eventId = payload.event_id;
   if (eventId && processedEvents.has(eventId)) {
     return Response.json({ received: true });
   }
@@ -71,28 +91,29 @@ export async function POST(request) {
     setTimeout(() => processedEvents.delete(eventId), 6 * 60 * 1000);
   }
 
-  const eventName = payload.meta?.event_name;
+  const eventType = payload.event_type;
 
-  if (eventName === "order_created") {
-    const order = payload.data?.attributes;
-    const email = order?.user_email?.toLowerCase()?.trim();
-    const status = order?.status;
+  if (eventType === "transaction.completed") {
+    const data = payload.data;
+    const email = data?.customer?.email?.toLowerCase()?.trim()
+      || data?.billing_details?.email?.toLowerCase()?.trim();
+    const transactionId = data?.id;
 
-    console.log("[WEBHOOK] Order created:", {
-      order_id: eventId,
+    console.log("[WEBHOOK] Transaction completed:", {
+      transaction_id: transactionId,
       email: email ? email.slice(0, 3) + "****" : null,
-      total: order?.total_formatted,
-      status,
-      created_at: order?.created_at,
+      status: data?.status,
+      total: data?.details?.totals?.total,
+      currency: data?.currency_code,
     });
 
-    // Only store if order is paid
-    if (email && status === "paid") {
+    // Store purchase if transaction is completed
+    if (email) {
       try {
         const { kv } = await import("@vercel/kv");
-        // Store by email as fallback (existing)
+        // Store by email as fallback
         await kv.set(`purchase:${email}`, "1", { ex: 60 * 60 * 24 * 365 });
-        console.log("[WEBHOOK] Purchase stored for order:", eventId);
+        console.log("[WEBHOOK] Purchase stored for transaction:", transactionId);
 
         // Also store on user record if we can look up userId from email via Clerk
         const clerkSecretKey = process.env.CLERK_SECRET_KEY;
@@ -108,7 +129,7 @@ export async function POST(request) {
                 await kv.set(`user:${clerkUserId}`, {
                   ...existing,
                   hasPaid: true,
-                  orderId: eventId || null,
+                  orderId: transactionId || null,
                   paidAt: new Date().toISOString(),
                 });
                 console.log("[WEBHOOK] Payment linked to Clerk userId:", clerkUserId);

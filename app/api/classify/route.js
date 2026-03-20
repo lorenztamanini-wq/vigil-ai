@@ -26,7 +26,7 @@ export async function POST(request) {
 
   // ── Rate limiting ──
   const ip = getClientIP(request);
-  const { allowed, remaining, resetAt } = checkRateLimit(
+  const { allowed, remaining, resetAt } = await checkRateLimit(
     `classify:${ip}`,
     MAX_CLASSIFY,
     WINDOW_MS

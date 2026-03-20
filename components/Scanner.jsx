@@ -149,18 +149,25 @@ function loadHtml2Pdf() {
   });
 }
 
-// ─── LEMONSQUEEZY INTEGRATION ───
-const LEMONSQUEEZY_CHECKOUT_URL = process.env.NEXT_PUBLIC_LEMONSQUEEZY_URL || "";
+// ─── PADDLE INTEGRATION ───
+const PADDLE_CLIENT_TOKEN = process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN || "";
+const PADDLE_PRICE_ID = process.env.NEXT_PUBLIC_PADDLE_PRICE_ID || "";
+const PADDLE_ENV = process.env.NEXT_PUBLIC_PADDLE_ENV || "sandbox"; // "sandbox" or "production"
 
-function loadLemonSqueezy() {
+function loadPaddle() {
   return new Promise((resolve, reject) => {
-    if (window.LemonSqueezy) return resolve(window.LemonSqueezy);
+    if (window.Paddle) return resolve(window.Paddle);
     const script = document.createElement("script");
-    script.src = "https://app.lemonsqueezy.com/js/lemon.js";
+    script.src = "https://cdn.paddle.com/paddle/v2/paddle.js";
     script.defer = true;
     script.onload = () => {
-      if (window.createLemonSqueezy) window.createLemonSqueezy();
-      resolve(window.LemonSqueezy || true);
+      if (window.Paddle) {
+        window.Paddle.Environment.set(PADDLE_ENV === "production" ? "production" : "sandbox");
+        window.Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN });
+        resolve(window.Paddle);
+      } else {
+        reject(new Error("Paddle failed to initialize"));
+      }
     };
     script.onerror = () => reject(new Error("Failed to load checkout"));
     document.head.appendChild(script);
@@ -626,68 +633,36 @@ function VigilAI() {
       .catch(() => {});
   }, [isLoggedIn]);
 
-  // ── CHANGE v7: LemonSqueezy payment events ──
-  useEffect(() => {
-    async function handleCheckoutSuccess(orderData) {
-      const email = orderData?.order?.data?.attributes?.user_email
-        || orderData?.order?.user_email
-        || orderData?.email;
-      if (email) {
-        const verified = await verifyPurchase();
-        if (verified) {
-          setHasPaid(true);
-          // Payment stored server-side via webhook + Clerk userId
-        } else {
-          // Webhook may not have fired yet — give it a moment and retry
-          await new Promise(r => setTimeout(r, 3000));
-          const retried = await verifyPurchase();
-          if (retried) {
-            setHasPaid(true);
-            // Payment stored server-side via webhook + Clerk userId
-          } else {
-            // Fallback: trust the client event (webhook will confirm later)
-            setHasPaid(true);
-            // Payment stored server-side via webhook + Clerk userId
-          }
-        }
-      } else {
-        // No email in payload — trust the checkout event
+  // ── Paddle payment success handler ──
+  // Paddle calls this directly via the eventCallback — no postMessage needed.
+  const handlePaddleSuccess = useRef(null);
+  handlePaddleSuccess.current = async () => {
+    // Verify via webhook/KV first
+    const verified = await verifyPurchase();
+    if (verified) {
+      setHasPaid(true);
+    } else {
+      // Webhook may not have fired yet — retry after short delay
+      await new Promise(r => setTimeout(r, 3000));
+      const retried = await verifyPurchase();
+      if (retried) {
         setHasPaid(true);
-        // Payment stored server-side via webhook + Clerk userId
-      }
-      setShowPaywall(false);
-      setCheckoutLoading(false);
-      Analytics.track("payment_success", {
-        feature: paywallFeature,
-        system_count: results?.systems?.length || 0,
-        readiness_score: results?.overall_readiness_score,
-      });
-      if (paywallFeature === "pdf") {
-        setPdfTrigger(true);
+      } else {
+        // Trust the client event (webhook will confirm later)
+        setHasPaid(true);
       }
     }
-
-    function handleMessage(event) {
-      // Only accept messages from LemonSqueezy or same origin
-      const allowedOrigins = ["https://app.lemonsqueezy.com", "https://checkout.lemonsqueezy.com"];
-      if (event.origin && event.origin !== window.location.origin && !allowedOrigins.some(o => event.origin === o)) return;
-      // LemonSqueezy overlay posts messages on checkout events
-      if (event.data && typeof event.data === "string") {
-        try {
-          const parsed = JSON.parse(event.data);
-          if (parsed.event === "Checkout.Success") {
-            handleCheckoutSuccess(parsed);
-          }
-        } catch (_) { /* not a LS message */ }
-      }
-      // Also handle object-style messages from newer LS versions
-      if (event.data?.event === "Checkout.Success") {
-        handleCheckoutSuccess(event.data);
-      }
+    setShowPaywall(false);
+    setCheckoutLoading(false);
+    Analytics.track("payment_success", {
+      feature: paywallFeature,
+      system_count: results?.systems?.length || 0,
+      readiness_score: results?.overall_readiness_score,
+    });
+    if (paywallFeature === "pdf") {
+      setPdfTrigger(true);
     }
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, [paywallFeature, results, verifyPurchase]);
+  };
 
   // ── Post-payment PDF trigger (avoids race condition with async state update) ──
   const openPDFRef = useRef(null);
@@ -711,30 +686,37 @@ function VigilAI() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [results, hasPaid]);
 
-  // ── CHANGE v7: Open LemonSqueezy checkout ──
+  // ── Open Paddle checkout ──
   const openCheckout = async (feature) => {
-    if (!LEMONSQUEEZY_CHECKOUT_URL) {
+    if (!PADDLE_CLIENT_TOKEN || !PADDLE_PRICE_ID) {
       setError("Checkout is not configured yet. Please try again later.");
       return;
     }
     setCheckoutLoading(true);
     Analytics.track("paywall_checkout_clicked", { feature });
     try {
-      await loadLemonSqueezy();
-      // LemonSqueezy overlay checkout
-      if (window.LemonSqueezy?.Url?.Open) {
-        window.LemonSqueezy.Url.Open(LEMONSQUEEZY_CHECKOUT_URL);
-      } else {
-        // Fallback: open in new tab
-        const win = window.open(LEMONSQUEEZY_CHECKOUT_URL, "_blank");
-        if (!win) setError("Pop-up blocked. Please allow pop-ups for this site and try again.");
-      }
+      await loadPaddle();
+      window.Paddle.Checkout.open({
+        items: [{ priceId: PADDLE_PRICE_ID, quantity: 1 }],
+        settings: {
+          displayMode: "overlay",
+          theme: "dark",
+          locale: "en",
+          successUrl: window.location.href,
+        },
+        eventCallback: (event) => {
+          if (event.name === "checkout.completed") {
+            handlePaddleSuccess.current();
+          }
+          if (event.name === "checkout.closed") {
+            setCheckoutLoading(false);
+          }
+        },
+      });
     } catch (e) {
       console.error("Checkout error:", e);
       setError("Could not open checkout. Please try again.");
       Analytics.track("checkout_error", { error: e?.message });
-    } finally {
-      // Don't reset checkoutLoading here — it resets on payment success or modal close
       checkoutTimeoutRef.current = setTimeout(() => setCheckoutLoading(false), 3000);
     }
   };
