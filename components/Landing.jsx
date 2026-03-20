@@ -1007,6 +1007,7 @@ function VigilLandingInner() {
             <a href="/privacy" style={{ color: "#64748B", textDecoration: "none", transition: "color 0.2s" }}>Privacy Policy</a>
             <a href="/terms" style={{ color: "#64748B", textDecoration: "none", transition: "color 0.2s" }}>Terms of Service</a>
             <a href="/cookies" style={{ color: "#64748B", textDecoration: "none", transition: "color 0.2s" }}>Cookie Policy</a>
+            <a href="/refund-policy" style={{ color: "#64748B", textDecoration: "none", transition: "color 0.2s" }}>Refund Policy</a>
           </div>
           <div style={{ fontSize: "12px", color: "#334155" }}>© 2026 Vigil AI • Built in Europe for European compliance</div>
         </div>

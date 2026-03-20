@@ -213,6 +213,7 @@ export default function TermsOfService() {
             <a href="/privacy" style={{ color: "#64748B", textDecoration: "none" }}>Privacy</a>
             <a href="/terms" style={{ color: "#64748B", textDecoration: "none" }}>Terms</a>
             <a href="/cookies" style={{ color: "#64748B", textDecoration: "none" }}>Cookies</a>
+            <a href="/refund-policy" style={{ color: "#64748B", textDecoration: "none" }}>Refund Policy</a>
           </div>
           <div style={{ fontSize: "12px", color: "#475569" }}>© 2026 Vigil AI</div>
         </div>
