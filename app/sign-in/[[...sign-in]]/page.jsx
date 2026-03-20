@@ -31,8 +31,8 @@ export default function SignInPage() {
       <SignIn
         appearance={{
           variables: {
-            colorBackground: "#111827",
-            colorInputBackground: "#1E293B",
+            colorBackground: "#0D1424",
+            colorInputBackground: "#0B1222",
             colorText: "#F1F5F9",
             colorTextSecondary: "#CBD5E1",
             colorPrimary: "#06B6D4",
@@ -42,10 +42,10 @@ export default function SignInPage() {
             fontFamily: "DM Sans, sans-serif",
           },
           elements: {
-            card: { background: "#111827", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 20px 60px rgba(0,0,0,0.5)" },
+            card: { background: "#0D1424", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 20px 60px rgba(0,0,0,0.5)" },
             headerTitle: { color: "#F1F5F9", fontWeight: 700 },
             headerSubtitle: { color: "#CBD5E1" },
-            socialButtonsBlockButton: { background: "#1E293B", border: "1px solid rgba(255,255,255,0.1)", color: "#E2E8F0" },
+            socialButtonsBlockButton: { background: "#0B1222", border: "1px solid rgba(255,255,255,0.1)", color: "#E2E8F0" },
             socialButtonsBlockButtonText: { color: "#E2E8F0" },
             dividerLine: { background: "rgba(255,255,255,0.1)" },
             dividerText: { color: "#64748B" },
@@ -59,7 +59,11 @@ export default function SignInPage() {
         }}
       />
 
-      <a href="/" style={{ marginTop: "24px", fontSize: "13px", color: "#64748B", textDecoration: "none" }}>
+      <div style={{ marginTop: "20px", fontSize: "12px", color: "#475569", textAlign: "center", maxWidth: "320px", lineHeight: 1.5 }}>
+        Free scan available without an account. <a href="/scanner" style={{ color: "#06B6D4", textDecoration: "underline" }}>Start scanning</a> — sign in to save your results.
+      </div>
+
+      <a href="/" style={{ marginTop: "16px", fontSize: "13px", color: "#64748B", textDecoration: "none" }}>
         ← Back to Home
       </a>
     </div>

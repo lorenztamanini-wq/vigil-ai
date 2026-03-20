@@ -398,13 +398,15 @@ function VigilLandingInner() {
         }
         @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
 
-        .cta-btn { transition: all 0.25s ease; cursor: pointer; text-decoration: none; }
+        .cta-btn { transition: transform 0.2s ease, box-shadow 0.2s ease; cursor: pointer; text-decoration: none; }
         .cta-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(99,102,241,0.35) !important; }
         .cta-btn:active { transform: translateY(0) scale(0.98); transition: all 0.1s ease; }
         .nav-link { transition: color 0.2s; cursor: pointer; text-decoration: none; }
         .nav-link:hover { color: #06B6D4 !important; }
-        .card-lift { transition: all 0.3s ease; }
-        .card-lift:hover { transform: translateY(-4px); border-color: rgba(99,102,241,0.2) !important; }
+        .card-lift { transition: border-color 0.2s ease, transform 0.2s ease; }
+        .card-lift:hover { transform: translateY(-4px); border-color: rgba(99,102,241,0.3) !important; }
+        *:focus-visible { outline: 2px solid #06B6D4; outline-offset: 3px; border-radius: 6px; }
+        button:focus-visible, a:focus-visible, input:focus-visible, details summary:focus-visible { outline: 2px solid #06B6D4; outline-offset: 3px; border-radius: 6px; }
         details summary::-webkit-details-marker { display: none; }
         details summary { list-style: none; }
         details[open] .faq-icon { transform: rotate(45deg); }
@@ -474,7 +476,8 @@ function VigilLandingInner() {
           .grid-3col { grid-template-columns: 1fr !important; }
           .grid-2col { grid-template-columns: 1fr !important; }
 
-          .hero-cta-row { flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 36px; }
+          .hero-cta-row { flex-direction: column; align-items: stretch; gap: 10px; margin-bottom: 36px; }
+          .hero-cta-row .cta-btn { width: 100%; display: block; text-align: center; }
           .countdown-row { gap: 10px; }
           .countdown-box { width: 60px; }
 
@@ -492,6 +495,20 @@ function VigilLandingInner() {
           .countdown-box { width: 54px; }
         }
       `}</style>
+
+      {/* ═══ URGENCY BANNER ═══ */}
+      <div style={{
+        position: "fixed", top: 0, left: 0, right: 0, zIndex: 1100,
+        padding: "6px 16px", textAlign: "center",
+        background: cd.days <= 30 ? "rgba(239,68,68,0.12)" : cd.days <= 90 ? "rgba(245,158,11,0.1)" : "rgba(99,102,241,0.08)",
+        borderBottom: `1px solid ${cd.days <= 30 ? "rgba(239,68,68,0.2)" : cd.days <= 90 ? "rgba(245,158,11,0.15)" : "rgba(99,102,241,0.12)"}`,
+        backdropFilter: "blur(12px)",
+        fontSize: "12px", color: "#94A3B8", fontFamily: "'DM Sans', sans-serif",
+      }}>
+        <span style={{ fontWeight: 700, fontSize: "14px", color: cd.days <= 30 ? "#EF4444" : cd.days <= 90 ? "#F59E0B" : "#A78BFA" }}>{cd.days}</span>
+        <span> days until EU AI Act enforcement — </span>
+        <a href="#scan" style={{ color: "#06B6D4", fontWeight: 600, textDecoration: "underline" }}>Check your compliance now</a>
+      </div>
 
       {/* ═══ SCROLL PROGRESS BAR ═══ */}
       <ScrollProgressBar progress={scrollProgress} />
@@ -520,7 +537,7 @@ function VigilLandingInner() {
 
       {/* ═══ NAV ═══ */}
       <nav style={{
-        position: "fixed", top: 0, left: 0, right: 0, zIndex: 1000, padding: "14px 24px",
+        position: "fixed", top: "30px", left: 0, right: 0, zIndex: 1000, padding: "14px 24px",
         display: "flex", alignItems: "center", justifyContent: "space-between",
         background: scrollY > 50 ? "rgba(5,10,18,0.92)" : "transparent",
         backdropFilter: scrollY > 50 ? "blur(16px)" : "none",
@@ -555,7 +572,7 @@ function VigilLandingInner() {
       </nav>
 
       {/* ═══ HERO ═══ */}
-      <section style={{ minHeight: "100vh", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", textAlign: "center", padding: "120px 20px 80px", position: "relative", overflow: "hidden" }}>
+      <section style={{ minHeight: "100vh", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", textAlign: "center", padding: "140px 20px 80px", position: "relative", overflow: "hidden" }}>
         <div style={{ position: "absolute", top: "5%", left: "10%", width: "600px", height: "600px", borderRadius: "50%", background: "radial-gradient(circle, rgba(99,102,241,0.07) 0%, transparent 70%)", pointerEvents: "none" }} />
         <div style={{ position: "absolute", bottom: "10%", right: "5%", width: "500px", height: "500px", borderRadius: "50%", background: "radial-gradient(circle, rgba(6,182,212,0.05) 0%, transparent 70%)", pointerEvents: "none" }} />
         <div style={{ position: "absolute", inset: 0, backgroundImage: "linear-gradient(rgba(99,102,241,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(99,102,241,0.02) 1px, transparent 1px)", backgroundSize: "60px 60px", pointerEvents: "none" }} />
@@ -585,14 +602,17 @@ function VigilLandingInner() {
         </Fade>
 
         <Fade delay={0.24}>
-          <div className="hero-cta-row">
-            <a href="#scan" onClick={() => trackCTA("hero_scan", "#scan")} className="cta-btn" style={{ padding: "15px 36px", borderRadius: "10px", fontSize: "16px", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#06B6D4,#6366F1)", boxShadow: "0 4px 20px rgba(99,102,241,0.3)", textAlign: "center" }}>
+          <div className="hero-cta-row" style={{ justifyContent: "center" }}>
+            <a href="#scan" onClick={() => trackCTA("hero_scan", "#scan")} className="cta-btn" style={{ padding: "16px 48px", borderRadius: "10px", fontSize: "17px", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#06B6D4,#6366F1)", boxShadow: "0 4px 20px rgba(99,102,241,0.3)", textAlign: "center" }}>
               Check My Compliance — Free
             </a>
-            <span style={{ fontSize: "13px", color: "#64748B" }}>No signup needed</span>
           </div>
-          <div style={{ fontSize: "12px", color: "#475569", marginTop: "12px" }}>
-            🔍 <strong style={{ color: "#64748B" }}>850+</strong> AI systems scanned so far
+          <div style={{ display: "flex", justifyContent: "center", gap: "clamp(12px, 2.5vw, 20px)", fontSize: "13px", color: "#64748B", flexWrap: "wrap", marginBottom: "20px" }}>
+            <span>✓ Free scan</span><span>✓ 5 minutes</span><span>✓ No account needed</span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", fontSize: "12px", color: "#475569" }}>
+            <AvatarStack count={5} />
+            <span>🔍 <strong style={{ color: "#64748B" }}>850+</strong> AI systems scanned so far</span>
           </div>
         </Fade>
 
@@ -769,11 +789,13 @@ function VigilLandingInner() {
 
       {/* ═══ TESTIMONIAL ═══ */}
       <Fade>
-        <div style={{ maxWidth: '680px', margin: '0 auto 48px', padding: '28px 32px', borderRadius: '14px', background: 'rgba(99,102,241,0.04)', border: '1px solid rgba(99,102,241,0.12)', textAlign: 'center' }}>
-          <p style={{ fontFamily: S, fontSize: 'clamp(16px,2.5vw,20px)', color: '#E2E8F0', lineHeight: 1.6, fontStyle: 'italic', marginBottom: '16px' }}>
+        <div style={{ maxWidth: '680px', margin: '0 auto 48px', padding: '36px 40px', borderRadius: '14px', background: 'rgba(99,102,241,0.04)', border: '1px solid rgba(99,102,241,0.12)', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', top: '8px', left: '20px', fontSize: '80px', fontFamily: S, color: 'rgba(6,182,212,0.08)', lineHeight: 1, pointerEvents: 'none' }}>&ldquo;</div>
+          <div style={{ position: 'absolute', bottom: '-10px', right: '20px', fontSize: '80px', fontFamily: S, color: 'rgba(6,182,212,0.08)', lineHeight: 1, pointerEvents: 'none' }}>&rdquo;</div>
+          <p style={{ fontFamily: S, fontSize: 'clamp(16px,2.5vw,20px)', color: '#E2E8F0', lineHeight: 1.6, fontStyle: 'italic', marginBottom: '16px', position: 'relative' }}>
             &ldquo;We scanned our 6 AI systems in 12 minutes and had a clear action plan for the DPO meeting the next day. The Annex IV output alone saved us weeks of consultant time.&rdquo;
           </p>
-          <div style={{ fontSize: '13px', color: '#64748B' }}>
+          <div style={{ fontSize: '13px', color: '#64748B', fontFamily: B, position: 'relative' }}>
             Head of Compliance, mid-market fintech, Germany
           </div>
         </div>
@@ -800,13 +822,14 @@ function VigilLandingInner() {
             {[
               { name: "Free Scan", price: "€0", period: "", desc: "See where you stand today", features: ["AI risk classification for all systems", "Readiness score & gap analysis", "Priority action overview", "EU AI Act article citations"], cta: "Start Free Scan", ctaLink: "#scan", highlight: false, trackName: "pricing_discovery" },
               { name: "Assessment", price: "€199", period: " one-time", desc: "The report your board needs", features: ["Everything in Free Scan", "Professional PDF compliance report", "Annex IV deep dive for high-risk systems", "Full documentation checklists", "Compliance cost & timeline estimates", "Shareable with your team"], cta: "Start Free Scan", ctaLink: "#scan", highlight: true, trackName: "pricing_assessment" },
-              { name: "Professional", price: "€499", period: "/mo", desc: "Ongoing compliance automation", features: ["Everything in Assessment", "Unlimited scans & systems", "Continuous monitoring & alerts", "Full documentation generator", "Regulatory intelligence feed", "Priority support"], cta: "Coming Soon", ctaLink: "#waitlist", highlight: false, comingSoon: true, trackName: "pricing_pro" },
+              { name: "Professional", price: "€499", period: "/mo", desc: "Ongoing compliance automation", features: ["Everything in Assessment", "Unlimited scans & systems", "Continuous monitoring & alerts", "Full documentation generator", "Regulatory intelligence feed", "Priority support"], cta: "Coming Soon", ctaLink: "#waitlist", highlight: false, comingSoon: true, trackName: "pricing_pro", opacity: 0.55 },
             ].map((t, i) => (
               <Fade key={t.name} delay={i * 0.08}>
                 <div style={{
                   padding: "32px 26px", borderRadius: "14px", height: "100%", display: "flex", flexDirection: "column",
                   background: t.highlight ? "linear-gradient(180deg, rgba(99,102,241,0.07), rgba(6,182,212,0.03))" : "rgba(255,255,255,0.02)",
                   border: `1px solid ${t.highlight ? "#6366F125" : "rgba(255,255,255,0.06)"}`, position: "relative",
+                  opacity: t.opacity || 1, cursor: t.comingSoon ? "not-allowed" : "default",
                 }}>
                   {t.highlight && <div style={{ position: "absolute", top: -1, left: "20%", right: "20%", height: "2px", background: "linear-gradient(90deg, transparent, #6366F1, transparent)" }} />}
                   <div style={{ fontSize: "13px", fontWeight: 600, color: t.highlight ? "#6366F1" : "#64748B", marginBottom: "4px" }}>{t.name}</div>
@@ -891,7 +914,7 @@ function VigilLandingInner() {
                   {f.q}
                   <span className="faq-icon" style={{ color: "#475569", fontSize: "20px", transition: "transform 0.2s", transform: openFaq === i ? "rotate(45deg)" : "rotate(0)", flexShrink: 0 }}>+</span>
                 </summary>
-                {openFaq === i && <p style={{ fontSize: "14px", color: "#94A3B8", lineHeight: 1.7, marginTop: "10px", paddingRight: "24px" }}>{f.a}</p>}
+                {openFaq === i && <p style={{ fontSize: "14px", color: "#94A3B8", lineHeight: 1.75, marginTop: "12px", paddingRight: "24px", paddingBottom: "4px" }}>{f.a}</p>}
               </details>
             </Fade>
           ))}

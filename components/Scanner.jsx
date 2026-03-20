@@ -610,7 +610,24 @@ function VigilAI() {
   const [leadCaptured, setLeadCaptured] = useState(false);
   const [leadDismissed, setLeadDismissed] = useState(false);
   const [scanSaved, setScanSaved] = useState(false);
+  const [loadingMsgIndex, setLoadingMsgIndex] = useState(0);
   const containerRef = useRef(null);
+
+  const LOADING_MESSAGES = [
+    "Analysing risk tiers against EU AI Act...",
+    "Checking Annex III high-risk criteria...",
+    "Reviewing Article 50 transparency obligations...",
+    "Assessing conformity assessment requirements...",
+    "Preparing your readiness score...",
+  ];
+
+  useEffect(() => {
+    if (!loading) { setLoadingMsgIndex(0); return; }
+    const interval = setInterval(() => {
+      setLoadingMsgIndex(prev => (prev + 1) % LOADING_MESSAGES.length);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [loading]);
 
   // ── Analytics: init + page view + step timer ──
   useEffect(() => {
@@ -1039,6 +1056,8 @@ function VigilAI() {
         ::-webkit-scrollbar-thumb{background:#1E293B;border-radius:3px;}
         @keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
         @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.5;}}
+        @keyframes loading-bar{0%{left:-40%;} 100%{left:100%;}}
+        *:focus-visible{outline:2px solid #06B6D4;outline-offset:3px;border-radius:6px;}
         @keyframes spin{to{transform:rotate(360deg);}}
         .fade-up{animation:fadeUp 0.5s ease forwards;}
         .card-hover{transition:border-color 0.2s,box-shadow 0.2s;}
@@ -1141,7 +1160,14 @@ function VigilAI() {
           <div style={{background:"#0D1424",border:"1px solid #1E293B",borderRadius:"12px",padding:"clamp(14px,3vw,18px) clamp(16px,3vw,22px)",marginBottom:"20px"}}><div style={{fontSize:"11px",color:"#64748B",marginBottom:"10px",textTransform:"uppercase"}}>{selectedSystems.length} AI Systems</div>{selectedSystems.map((sys,i)=>(<div key={sys.name} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:i<selectedSystems.length-1?"1px solid #111827":"none",flexWrap:"wrap",gap:"6px"}}><span style={{fontSize:"13px",fontWeight:500,color:"#E2E8F0"}}>{sys.name}</span><div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>{systemDetails[sys.name]?.affectsRights&&<span style={{fontSize:"9px",padding:"2px 6px",borderRadius:"4px",background:"#7F1D1D20",color:"#FBBF24"}}>Rights</span>}{systemDetails[sys.name]?.autonomousDecisions&&<span style={{fontSize:"9px",padding:"2px 6px",borderRadius:"4px",background:"#7F1D1D20",color:"#F87171"}}>Auto</span>}{systemDetails[sys.name]?.usesPersonalData&&<span style={{fontSize:"9px",padding:"2px 6px",borderRadius:"4px",background:"#1E3A5F20",color:"#60A5FA"}}>PII</span>}</div></div>))}</div>
           {error&&<div style={{padding:"14px 16px",borderRadius:"10px",background:"#7F1D1D15",border:"1px solid #7F1D1D50",marginBottom:"14px"}}><div style={{display:"flex",alignItems:"flex-start",gap:"10px"}}><span style={{fontSize:"18px",flexShrink:0}}>⚠️</span><div style={{flex:1}}><div style={{fontSize:"13px",color:"#F87171",fontWeight:600,marginBottom:"4px"}}>Analysis Failed</div><div style={{fontSize:"12px",color:"#F8717199",lineHeight:1.5}}>{error}</div></div></div><div style={{marginTop:"10px",display:"flex",gap:"8px"}}><Button onClick={runAnalysis} disabled={loading} style={{fontSize:"12px",padding:"8px 16px"}}>🔄 Retry Analysis</Button><Button onClick={()=>setError(null)} variant="secondary" style={{fontSize:"12px",padding:"8px 16px"}}>Dismiss</Button></div></div>}
           <div className="step-buttons"><Button onClick={()=>{setStep(2);Analytics.track("funnel_step_back",{from:3,to:2});}} variant="secondary">← Back</Button><Button onClick={runAnalysis} disabled={loading} style={loading?{cursor:"wait"}:{}}>{loading?<span aria-label="Analyzing" style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Analyzing...</span>:"🛡 Run Analysis"}</Button></div>
-          {loading&&<div style={{textAlign:"center",marginTop:"28px",animation:"pulse 2s ease infinite"}}><div style={{fontSize:"13px",color:"#64748B"}}>Classifying {selectedSystems.length} system{selectedSystems.length!==1?"s":""} against 113 articles...</div><div style={{fontSize:"11px",color:"#475569",marginTop:"6px"}}>This typically takes 15–30 seconds</div></div>}</div>)}
+          {loading&&<div style={{textAlign:"center",marginTop:"40px"}}>
+            <div style={{fontSize:"48px",marginBottom:"20px",animation:"pulse 2s ease infinite"}}>🛡</div>
+            <div style={{width:"200px",height:"3px",borderRadius:"2px",background:"#1E293B",margin:"0 auto 20px",overflow:"hidden",position:"relative"}}>
+              <div style={{position:"absolute",top:0,left:0,height:"100%",width:"40%",borderRadius:"2px",background:"linear-gradient(90deg,#06B6D4,#6366F1)",animation:"loading-bar 2s ease-in-out infinite"}}/>
+            </div>
+            <div style={{fontSize:"14px",color:"#E2E8F0",fontWeight:500,marginBottom:"8px",minHeight:"20px",transition:"opacity 0.3s"}}>{LOADING_MESSAGES[loadingMsgIndex]}</div>
+            <div style={{fontSize:"12px",color:"#475569",marginTop:"8px"}}>Analysing {selectedSystems.length} system{selectedSystems.length!==1?"s":""} — typically takes 15–30 seconds</div>
+          </div>}</div>)}
 
         {/* ═══ STEP 4: RESULTS ═══ */}
         {step===4 && results && (<div className="fade-up">
