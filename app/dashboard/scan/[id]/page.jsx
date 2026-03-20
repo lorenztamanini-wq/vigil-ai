@@ -32,11 +32,20 @@ export default function SavedScanPage() {
       .catch(() => { router.push("/dashboard"); });
   }, [isLoaded, user, id, router]);
 
+  const [pdfError, setPdfError] = useState(null);
+
   const downloadPDF = async () => {
     if (!hasPaid || !scan?.results) return;
     setPdfGenerating(true);
+    setPdfError(null);
+
     try {
-      const { html, refId } = generatePDFReport(scan.results, scan.company, scan.results.systems || [], {}, {});
+      // Pass deep dive results and system details from saved scan data
+      const deepDives = scan.deepDiveResults || scan.deepDives || {};
+      const sysDetails = scan.systemDetails || {};
+      const { html, refId } = generatePDFReport(scan.results, scan.company, scan.results.systems || [], sysDetails, deepDives);
+
+      // Load html2pdf.js (cached after first load)
       if (!window.html2pdf) {
         await new Promise((res, rej) => {
           const s = document.createElement("script");
@@ -45,21 +54,78 @@ export default function SavedScanPage() {
           document.head.appendChild(s);
         });
       }
+
+      // Create off-screen container matching Scanner's setup
       const container = document.createElement("div");
-      container.innerHTML = html;
-      container.style.cssText = "position:fixed;left:-9999px;top:0;width:794px;";
+      const styleMatch = html.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+      const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+      if (styleMatch) {
+        const styleEl = document.createElement("style");
+        styleEl.textContent = styleMatch[1];
+        container.appendChild(styleEl);
+      }
+      container.insertAdjacentHTML("beforeend", bodyMatch ? bodyMatch[1] : html);
+      container.style.position = "fixed";
+      container.style.left = "-9999px";
+      container.style.top = "0";
+      container.style.width = "794px";
+      container.style.background = "#fff";
+      container.style.color = "#1e293b";
+      container.style.fontFamily = "'DM Sans', sans-serif";
       document.body.appendChild(container);
-      await window.html2pdf().set({
-        margin: 0,
-        filename: `VIGIL-AI_${scan.company?.name?.replace(/[^a-zA-Z0-9]/g, "_")}_${refId}.pdf`,
-        image: { type: "jpeg", quality: 0.95 },
-        html2canvas: { scale: 2, useCORS: true, letterRendering: true },
-        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-        pagebreak: { mode: ["css", "legacy"], before: ".page-break" },
-      }).from(container).save();
-      document.body.removeChild(container);
+
+      // Wait for font loading with timeout
+      await Promise.race([
+        document.fonts?.ready || Promise.resolve(),
+        new Promise(r => setTimeout(r, 3000)),
+      ]);
+
+      // Generate PDF blob
+      const sanitizedName = (scan.company?.name || "report").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+      let pdfBlob;
+      try {
+        pdfBlob = await window.html2pdf()
+          .set({
+            margin: 0,
+            filename: `VIGIL-AI_${sanitizedName}_${refId}.pdf`,
+            image: { type: "jpeg", quality: 0.95 },
+            html2canvas: { scale: 2, useCORS: true, letterRendering: true, logging: false },
+            jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+            pagebreak: { mode: ["css", "legacy"], before: ".page-break" },
+          })
+          .from(container)
+          .outputPdf("blob");
+      } finally {
+        if (container.parentNode) document.body.removeChild(container);
+      }
+
+      // Trigger download
+      const url = URL.createObjectURL(pdfBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `VIGIL-AI_${sanitizedName}_${refId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
       console.error("PDF generation error:", err);
+
+      // Fallback: open HTML in new tab for manual save
+      try {
+        const deepDives = scan.deepDiveResults || scan.deepDives || {};
+        const sysDetails = scan.systemDetails || {};
+        const { html } = generatePDFReport(scan.results, scan.company, scan.results.systems || [], sysDetails, deepDives);
+        const blob = new Blob([html], { type: "text/html" });
+        const url = URL.createObjectURL(blob);
+        const w = window.open(url, "_blank");
+        if (!w) {
+          setPdfError("PDF generation failed and pop-up was blocked. Please allow pop-ups and try again.");
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (fallbackErr) {
+        setPdfError("Failed to generate the PDF report. Please try again.");
+      }
     } finally {
       setPdfGenerating(false);
     }
@@ -90,6 +156,13 @@ export default function SavedScanPage() {
           </button>
         )}
       </div>
+
+      {pdfError && (
+        <div style={{ margin: "12px 24px 0", padding: "10px 16px", borderRadius: "8px", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)", fontSize: "12px", color: "#EF4444", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span>{pdfError}</span>
+          <button onClick={() => setPdfError(null)} style={{ background: "none", border: "none", color: "#EF4444", cursor: "pointer", fontSize: "14px" }}>✕</button>
+        </div>
+      )}
 
       <div style={{ maxWidth: "900px", margin: "0 auto", padding: "32px 24px" }}>
         {/* Header */}

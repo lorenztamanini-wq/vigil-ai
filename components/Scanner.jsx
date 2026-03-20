@@ -906,8 +906,11 @@ function VigilAI() {
       container.style.fontFamily = "'DM Sans', sans-serif";
       document.body.appendChild(container);
 
-      // Wait for font loading
-      await (document.fonts?.ready || new Promise(r => setTimeout(r, 300)));
+      // Wait for font loading with timeout
+      await Promise.race([
+        document.fonts?.ready || Promise.resolve(),
+        new Promise(r => setTimeout(r, 3000)),
+      ]);
 
       // Generate the PDF blob
       let pdfBlob;
@@ -915,7 +918,7 @@ function VigilAI() {
         pdfBlob = await html2pdf()
           .set({
             margin: 0,
-            filename: `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]/g, "_")}_${refId}.pdf`,
+            filename: `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}_${refId}.pdf`,
             image: { type: "jpeg", quality: 0.95 },
             html2canvas: {
               scale: 2,
@@ -944,7 +947,7 @@ function VigilAI() {
       const url = URL.createObjectURL(pdfBlob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]/g, "_")}_${refId}.pdf`;
+      a.download = `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}_${refId}.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
