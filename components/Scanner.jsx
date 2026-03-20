@@ -691,6 +691,12 @@ function VigilAI() {
     }
     setCheckoutLoading(true);
     Analytics.track("paywall_checkout_clicked", { feature });
+    console.log("[Paddle Debug]", {
+      env: PADDLE_ENV,
+      token: PADDLE_CLIENT_TOKEN ? PADDLE_CLIENT_TOKEN.substring(0, 15) + "..." : "MISSING",
+      priceId: PADDLE_PRICE_ID || "MISSING",
+      resolvedEnv: PADDLE_ENV === "production" ? "production" : "sandbox",
+    });
     try {
       const paddle = await loadPaddle();
       const userEmail = user?.emailAddresses?.[0]?.emailAddress;
