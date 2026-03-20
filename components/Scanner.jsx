@@ -693,8 +693,10 @@ function VigilAI() {
     Analytics.track("paywall_checkout_clicked", { feature });
     try {
       const paddle = await loadPaddle();
+      const userEmail = user?.emailAddresses?.[0]?.emailAddress;
       paddle.Checkout.open({
         items: [{ priceId: PADDLE_PRICE_ID, quantity: 1 }],
+        customer: userEmail ? { email: userEmail } : undefined,
         settings: {
           displayMode: "overlay",
           theme: "dark",

@@ -18,7 +18,11 @@ export default function AccountPage() {
       .catch(() => {});
   }, [isLoaded, user]);
 
-  if (!isLoaded) return null;
+  if (!isLoaded) return (
+    <div style={{ minHeight: "100vh", background: "#050A12", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ fontSize: "13px", color: "#64748B", fontFamily: "'DM Sans',sans-serif" }}>Loading account...</div>
+    </div>
+  );
 
   const B = "'DM Sans', -apple-system, sans-serif";
 

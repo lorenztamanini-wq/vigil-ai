@@ -188,8 +188,8 @@ export default function TermsOfService() {
           </Section>
 
           <Section id="governing-law" title="12. Governing Law & Dispute Resolution">
-            <P>These Terms are governed by the laws of [MEMBER STATE].</P>
-            <P>Any disputes arising from or relating to these Terms or the Service shall be subject to the exclusive jurisdiction of the courts of [MEMBER STATE], without prejudice to mandatory consumer protection provisions of your country of residence.</P>
+            <P>These Terms are governed by the laws of Switzerland.</P>
+            <P>Any disputes arising from or relating to these Terms or the Service shall be subject to the exclusive jurisdiction of the courts of Switzerland, without prejudice to mandatory consumer protection provisions of your country of residence.</P>
           </Section>
 
           <Section id="contact" title="13. Contact Us">
