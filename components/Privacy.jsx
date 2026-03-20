@@ -118,9 +118,9 @@ export default function PrivacyPolicy() {
             </ul>
             <P><Strong>Payment data (Assessment report purchases):</Strong></P>
             <ul className="legal-list">
-              <li>Payments are processed by LemonSqueezy (our Merchant of Record). We do not directly collect, store, or have access to your full credit card number or payment credentials.</li>
-              <li>LemonSqueezy shares with us: your name, email address, billing country, transaction amount, and order reference number — for the purpose of fulfilling your purchase and providing customer support.</li>
-              <li>For LemonSqueezy's data handling practices, see <a href="https://www.lemonsqueezy.com/privacy" style={{ color: "#06B6D4" }} target="_blank" rel="noopener noreferrer">LemonSqueezy's Privacy Policy</a>.</li>
+              <li>Payments are processed by Paddle.com (our Merchant of Record). We do not directly collect, store, or have access to your full credit card number or payment credentials.</li>
+              <li>Paddle shares with us: your name, email address, billing country, transaction amount, and order reference number — for the purpose of fulfilling your purchase and providing customer support.</li>
+              <li>For Paddle's data handling practices, see <a href="https://www.paddle.com/legal/privacy" style={{ color: "#06B6D4" }} target="_blank" rel="noopener noreferrer">Paddle's Privacy Policy</a>.</li>
             </ul>
             <P><Strong>Data collected automatically:</Strong></P>
             <ul className="legal-list">
@@ -133,7 +133,7 @@ export default function PrivacyPolicy() {
             <P><Strong>Data we do NOT collect:</Strong></P>
             <ul className="legal-list">
               <li>Your AI system descriptions are transmitted to our server and forwarded to Anthropic's API for classification. We do not persist scan results — they are returned to your browser and discarded.</li>
-              <li>We do not directly collect or store credit card numbers, bank account details, or other payment credentials. All payment processing is handled by LemonSqueezy.</li>
+              <li>We do not directly collect or store credit card numbers, bank account details, or other payment credentials. All payment processing is handled by Paddle.</li>
             </ul>
           </Section>
 
@@ -142,7 +142,7 @@ export default function PrivacyPolicy() {
             <ul className="legal-list">
               <li><Strong>To provide the Service:</Strong> Processing your AI system information to generate compliance classifications and reports.</li>
               <li><Strong>To deliver reports:</Strong> Generating and enabling download of your PDF compliance report.</li>
-              <li><Strong>To process payments:</Strong> Facilitating your Assessment report purchase through LemonSqueezy, including order fulfilment and providing purchase receipts.</li>
+              <li><Strong>To process payments:</Strong> Facilitating your Assessment report purchase through Paddle, including order fulfilment and providing purchase receipts.</li>
               <li><Strong>To communicate with you:</Strong> Sending compliance-relevant updates if you opt in via the waitlist or email subscription (you can unsubscribe at any time).</li>
               <li><Strong>To improve the Service:</Strong> Analyzing anonymized, aggregated usage patterns to improve our scanning accuracy and user experience.</li>
               <li><Strong>To ensure security:</Strong> Detecting and preventing abuse of the Service.</li>
@@ -162,7 +162,7 @@ export default function PrivacyPolicy() {
             <P>We do not sell your personal data. We share data only with:</P>
             <ul className="legal-list">
               <li><Strong>AI processing providers:</Strong> Your AI system descriptions are sent to Anthropic's Claude API for classification. This data is processed per Anthropic's data processing terms and is not used to train models. See <a href="https://www.anthropic.com/privacy" style={{ color: "#06B6D4" }} target="_blank" rel="noopener noreferrer">Anthropic's Privacy Policy</a>.</li>
-              <li><Strong>Payment processor:</Strong> LemonSqueezy (Lemon Squeezy, LLC) processes payments as our Merchant of Record. When you purchase the Assessment report, LemonSqueezy receives your payment details, name, email, and billing address to process the transaction and handle tax compliance. LemonSqueezy is based in the United States and processes EU personal data under Standard Contractual Clauses. See <a href="https://www.lemonsqueezy.com/privacy" style={{ color: "#06B6D4" }} target="_blank" rel="noopener noreferrer">LemonSqueezy's Privacy Policy</a>.</li>
+              <li><Strong>Payment processor:</Strong> Paddle.com Market Limited processes payments as our Merchant of Record. When you purchase the Assessment report, Paddle receives your payment details, name, email, and billing address to process the transaction and handle tax compliance. Paddle is based in the United Kingdom with EU operations and processes personal data in compliance with GDPR. See <a href="https://www.paddle.com/legal/privacy" style={{ color: "#06B6D4" }} target="_blank" rel="noopener noreferrer">Paddle's Privacy Policy</a>.</li>
               <li><Strong>Hosting and infrastructure providers:</Strong> Located in the EU/EEA, bound by data processing agreements.</li>
               <li><Strong>Legal requirements:</Strong> If required by law, regulation, or valid legal process.</li>
             </ul>
@@ -170,7 +170,7 @@ export default function PrivacyPolicy() {
 
           <Section id="retention" title="6. Data Retention">
             <P><Strong>Scan data:</Strong> Not stored. Processed entirely in your browser session. Note: if you purchase an Assessment report, your email address is stored in our payment verification system to enable report access.</P>
-            <P><Strong>Payment records:</Strong> Transaction records (order reference, email, amount, date) are retained for 7 years to comply with EU tax and accounting obligations. Full payment credentials are held only by LemonSqueezy per their retention policies.</P>
+            <P><Strong>Payment records:</Strong> Transaction records (order reference, email, amount, date) are retained for 7 years to comply with EU tax and accounting obligations. Full payment credentials are held only by Paddle per their retention policies.</P>
             <P><Strong>Contact information:</Strong> Retained for as long as you remain on our mailing list. Deleted within 30 days of unsubscription.</P>
             <P><Strong>Anonymized analytics:</Strong> Retained for up to 26 months.</P>
             <P><Strong>Server logs:</Strong> IP addresses anonymized after 30 days. Logs deleted after 90 days.</P>
@@ -200,7 +200,7 @@ export default function PrivacyPolicy() {
             <P>Your data may be processed outside the EU/EEA by the following US-based providers:</P>
             <ul className="legal-list">
               <li><Strong>Anthropic</Strong> (AI classification): Governed by Standard Contractual Clauses (SCCs) approved by the European Commission.</li>
-              <li><Strong>LemonSqueezy</Strong> (payment processing): Governed by Standard Contractual Clauses (SCCs) as part of their Merchant of Record obligations.</li>
+              <li><Strong>Paddle</Strong> (payment processing): Based in the UK with EU operations, GDPR-compliant as Merchant of Record.</li>
             </ul>
             <P>All other data processing occurs within the EU/EEA.</P>
           </Section>

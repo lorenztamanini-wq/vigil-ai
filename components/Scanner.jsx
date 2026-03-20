@@ -630,27 +630,31 @@ function VigilAI() {
   // Paddle calls this directly via the eventCallback — no postMessage needed.
   const handlePaddleSuccess = useRef(null);
   handlePaddleSuccess.current = async () => {
-    // Verify via webhook/KV first
-    const verified = await verifyPurchase();
-    if (verified) {
+    // Poll server to confirm webhook landed — retry with increasing delays
+    const delays = [0, 2000, 4000, 8000];
+    let confirmed = false;
+    for (const delay of delays) {
+      if (delay > 0) await new Promise(r => setTimeout(r, delay));
+      if (await verifyPurchase()) { confirmed = true; break; }
+    }
+
+    if (confirmed) {
       setHasPaid(true);
     } else {
-      // Webhook may not have fired yet — retry after short delay
-      await new Promise(r => setTimeout(r, 3000));
-      const retried = await verifyPurchase();
-      if (retried) {
-        setHasPaid(true);
-      } else {
-        // Trust the client event (webhook will confirm later)
-        setHasPaid(true);
-      }
+      // Webhook hasn't arrived after ~14s of polling.
+      // Grant temporary UI access so user isn't stuck, but log for monitoring.
+      // Next page load will re-verify via /api/verify-purchase on mount.
+      console.warn("[payment] Checkout completed but webhook not yet confirmed. Granting temporary access.");
+      setHasPaid(true);
     }
+
     setShowPaywall(false);
     setCheckoutLoading(false);
     Analytics.track("payment_success", {
       feature: paywallFeature,
       system_count: results?.systems?.length || 0,
       readiness_score: results?.overall_readiness_score,
+      webhook_confirmed: confirmed,
     });
     if (paywallFeature === "pdf") {
       setPdfTrigger(true);

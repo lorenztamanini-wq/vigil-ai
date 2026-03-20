@@ -16,7 +16,7 @@ export async function POST(request) {
     return Response.json({ error: "Content-Type must be application/json." }, { status: 415 });
 
   const ip = getClientIP(request);
-  const { allowed } = checkRateLimit(`save-scan:${ip}`, 20, 24 * 60 * 60 * 1000);
+  const { allowed } = await checkRateLimit(`save-scan:${ip}`, 20, 24 * 60 * 60 * 1000);
   if (!allowed) return Response.json({ error: "Rate limit exceeded." }, { status: 429 });
 
   let body;
