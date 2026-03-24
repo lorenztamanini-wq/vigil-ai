@@ -617,6 +617,7 @@ function VigilAI() {
   const [scanSaved, setScanSaved] = useState(false);
   const [loadingMsgIndex, setLoadingMsgIndex] = useState(0);
   const containerRef = useRef(null);
+  const paymentPollRef = useRef(null);
 
   const LOADING_MESSAGES = [
     "Analysing risk tiers against EU AI Act...",
@@ -642,7 +643,10 @@ function VigilAI() {
   }, []);
 
   useEffect(() => { if (containerRef.current) containerRef.current.scrollTo({ top: 0, behavior: "smooth" }); }, [step]);
-  useEffect(() => () => { if (checkoutTimeoutRef.current) clearTimeout(checkoutTimeoutRef.current); }, []);
+  useEffect(() => () => {
+    if (checkoutTimeoutRef.current) clearTimeout(checkoutTimeoutRef.current);
+    if (paymentPollRef.current) clearInterval(paymentPollRef.current);
+  }, []);
 
   // ── Server-side purchase verification helper ──
   const verifyPurchase = useCallback(async () => {
@@ -795,6 +799,24 @@ function VigilAI() {
         results, companyInfo, selectedSystems, systemDetails, deepDiveResults, paywallFeature: feature,
       }));
     } catch (_) {}
+
+    // Start polling for payment confirmation as a fallback
+    // This catches cases where Paddle's eventCallback doesn't fire
+    if (isLoggedIn) {
+      paymentPollRef.current = setInterval(async () => {
+        try {
+          const res = await fetch("/api/verify-purchase", { method: "POST" });
+          const data = await res.json();
+          if (data.verified) {
+            clearInterval(paymentPollRef.current);
+            paymentPollRef.current = null;
+            console.log("[payment] Detected via polling fallback");
+            handlePaddleSuccess.current();
+          }
+        } catch (_) {}
+      }, 3000); // Check every 3 seconds
+    }
+
     Analytics.track("paywall_checkout_clicked", { feature });
     try {
       const paddle = await loadPaddle();
@@ -810,15 +832,20 @@ function VigilAI() {
         },
         eventCallback: (event) => {
           if (event.name === "checkout.completed") {
+            // Stop polling — callback worked
+            if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
             handlePaddleSuccess.current();
           }
           if (event.name === "checkout.closed") {
+            // Stop polling if checkout was closed without paying
+            if (paymentPollRef.current && !hasPaid) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
             setCheckoutLoading(false);
             checkoutInProgressRef.current = false;
           }
         },
       });
     } catch (e) {
+      if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
       console.error("Checkout error:", e);
       setError("Could not open checkout. Please try again.");
       checkoutInProgressRef.current = false;
