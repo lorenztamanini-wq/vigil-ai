@@ -656,13 +656,43 @@ function VigilAI() {
     }
   }, [isLoggedIn]);
 
-  // ── Verify paid status via Clerk userId (replaces sessionStorage hack) ──
+  // ── Verify paid status via Clerk userId ──
   useEffect(() => {
     if (IS_DEV_UNLOCKED) return;
     if (!isLoggedIn) return;
     fetch("/api/verify-purchase", { method: "POST" })
       .then(r => r.json())
-      .then(data => { if (data.verified) setHasPaid(true); })
+      .then(data => {
+        if (data.verified) {
+          setHasPaid(true);
+          // Check if we have saved scan state from a checkout redirect
+          try {
+            const saved = sessionStorage.getItem("vigil_checkout_state");
+            if (saved) {
+              const state = JSON.parse(saved);
+              sessionStorage.removeItem("vigil_checkout_state");
+              if (state.results && !results) {
+                setResults(state.results);
+                setCompanyInfo(state.companyInfo || companyInfo);
+                setSelectedSystems(state.selectedSystems || []);
+                setSystemDetails(state.systemDetails || {});
+                setDeepDiveResults(state.deepDiveResults || {});
+                setStep(4);
+                // Auto-save to dashboard
+                fetch("/api/save-scan", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ results: state.results, companyInfo: state.companyInfo, selectedSystems: state.selectedSystems }),
+                }).then(r => r.json()).then(d => { if (d.saved || d.scanId) setScanSaved(true); }).catch(() => {});
+                // Trigger PDF if that was the feature
+                if (state.paywallFeature === "pdf") {
+                  setTimeout(() => setPdfTrigger(true), 1000);
+                }
+              }
+            }
+          } catch (_) {}
+        }
+      })
       .catch(() => {});
   }, [isLoggedIn]);
 
@@ -759,6 +789,12 @@ function VigilAI() {
     }
     setCheckoutLoading(true);
     checkoutInProgressRef.current = true;
+    // Save scan state to sessionStorage in case Paddle redirects or opens new tab
+    try {
+      sessionStorage.setItem("vigil_checkout_state", JSON.stringify({
+        results, companyInfo, selectedSystems, systemDetails, deepDiveResults, paywallFeature: feature,
+      }));
+    } catch (_) {}
     Analytics.track("paywall_checkout_clicked", { feature });
     try {
       const paddle = await loadPaddle();
