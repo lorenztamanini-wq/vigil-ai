@@ -999,9 +999,7 @@ function VigilAI() {
     }
   };
 
-  // ── CHANGE v6: True one-click PDF download via html2pdf.js ──
-  // Replaces the old window.open() + print dialog approach.
-  // Now: loads html2pdf.js → renders HTML to real PDF → triggers <a download>.
+  // ── PDF download via html2pdf.js ──
   const openPDF = async (leadInfo) => {
     setPdfGenerating(true);
 
@@ -1014,15 +1012,18 @@ function VigilAI() {
       Analytics.startTimer("pdf_render");
 
       const { html, refId } = generatePDFReport(results, companyInfo, selectedSystems, systemDetails, deepDiveResults);
+      console.log("[PDF] HTML length:", html.length, "refId:", refId);
 
       // Load html2pdf.js (cached after first load)
       const html2pdf = await loadHtml2Pdf();
+      console.log("[PDF] html2pdf loaded");
 
       // Create an off-screen container to render HTML → PDF
-      // Extract <style> and <body> content separately so styles aren't stripped
       const container = document.createElement("div");
       const styleMatch = html.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
       const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+
+      console.log("[PDF] Style found:", !!styleMatch, "Body found:", !!bodyMatch);
 
       if (styleMatch) {
         const styleEl = document.createElement("style");
@@ -1031,14 +1032,18 @@ function VigilAI() {
       }
       container.insertAdjacentHTML("beforeend", bodyMatch ? bodyMatch[1] : html);
 
-      container.style.position = "fixed";
+      // Use absolute positioning instead of fixed to avoid rendering issues
+      container.style.position = "absolute";
       container.style.left = "-9999px";
       container.style.top = "0";
       container.style.width = "794px"; // A4 width at 96dpi
       container.style.background = "#fff";
       container.style.color = "#1e293b";
       container.style.fontFamily = "'DM Sans', sans-serif";
+      container.style.zIndex = "-1";
       document.body.appendChild(container);
+
+      console.log("[PDF] Container size:", container.scrollWidth, "x", container.scrollHeight, "children:", container.children.length);
 
       // Wait for font loading with timeout
       await Promise.race([
@@ -1047,6 +1052,7 @@ function VigilAI() {
       ]);
 
       // Generate the PDF blob
+      console.log("[PDF] Starting html2canvas render...");
       let pdfBlob;
       try {
         pdfBlob = await html2pdf()
@@ -1058,7 +1064,9 @@ function VigilAI() {
               scale: 2,
               useCORS: true,
               letterRendering: true,
-              logging: false,
+              logging: true,
+              windowWidth: 794,
+              windowHeight: 1123,
             },
             jsPDF: {
               unit: "mm",
@@ -1078,6 +1086,7 @@ function VigilAI() {
       }
 
       // Trigger download via invisible <a> element
+      console.log("[PDF] Blob created, size:", pdfBlob?.size, "bytes");
       const url = URL.createObjectURL(pdfBlob);
       const a = document.createElement("a");
       a.href = url;
