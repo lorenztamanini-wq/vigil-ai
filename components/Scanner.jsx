@@ -741,7 +741,6 @@ function VigilAI() {
           displayMode: "overlay",
           theme: "dark",
           locale: "en",
-          successUrl: window.location.href,
         },
         eventCallback: (event) => {
           if (event.name === "checkout.completed") {
