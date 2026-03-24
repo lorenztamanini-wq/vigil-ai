@@ -668,36 +668,40 @@ function VigilAI() {
 
   // ── Paddle payment success handler ──
   // Paddle calls this directly via the eventCallback — no postMessage needed.
+  const checkoutInProgressRef = useRef(false);
   const handlePaddleSuccess = useRef(null);
   handlePaddleSuccess.current = async () => {
-    // Poll server to confirm webhook landed — retry with increasing delays
-    const delays = [0, 2000, 4000, 8000];
-    let confirmed = false;
-    for (const delay of delays) {
-      if (delay > 0) await new Promise(r => setTimeout(r, delay));
-      if (await verifyPurchase()) { confirmed = true; break; }
-    }
-
-    if (confirmed) {
-      setHasPaid(true);
-    } else {
-      // Webhook hasn't arrived after ~14s of polling.
-      // Grant temporary UI access so user isn't stuck, but log for monitoring.
-      // Next page load will re-verify via /api/verify-purchase on mount.
-      console.warn("[payment] Checkout completed but webhook not yet confirmed. Granting temporary access.");
-      setHasPaid(true);
-    }
-
+    // IMMEDIATELY grant UI access — don't wait for webhook verification.
+    // This prevents the beforeunload handler from firing if Paddle navigates.
+    setHasPaid(true);
     setShowPaywall(false);
     setCheckoutLoading(false);
+    checkoutInProgressRef.current = false;
+
+    // Trigger PDF if that's what they paid for
+    if (paywallFeature === "pdf") {
+      setPdfTrigger(true);
+    }
+
     Analytics.track("payment_success", {
       feature: paywallFeature,
       system_count: results?.systems?.length || 0,
       readiness_score: results?.overall_readiness_score,
-      webhook_confirmed: confirmed,
     });
-    if (paywallFeature === "pdf") {
-      setPdfTrigger(true);
+
+    // Verify webhook in background (non-blocking) — for server-side record keeping
+    try {
+      const delays = [2000, 4000, 8000];
+      for (const delay of delays) {
+        await new Promise(r => setTimeout(r, delay));
+        if (await verifyPurchase()) {
+          console.log("[payment] Webhook confirmed.");
+          return;
+        }
+      }
+      console.warn("[payment] Checkout completed but webhook not yet confirmed. UI access granted, will re-verify on next page load.");
+    } catch (_) {
+      // Silent — never block the user's flow
     }
   };
 
@@ -712,9 +716,10 @@ function VigilAI() {
   }, [hasPaid, pdfTrigger, results]);
 
   // ── Exit intent warning — fires when user has results but hasn't paid ──
+  // Disabled during checkout to prevent "leave site?" prompt after payment
   useEffect(() => {
     const handleBeforeUnload = (e) => {
-      if (results && !hasPaid) {
+      if (results && !hasPaid && !checkoutInProgressRef.current) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -730,6 +735,7 @@ function VigilAI() {
       return;
     }
     setCheckoutLoading(true);
+    checkoutInProgressRef.current = true;
     Analytics.track("paywall_checkout_clicked", { feature });
     try {
       const paddle = await loadPaddle();
@@ -748,12 +754,14 @@ function VigilAI() {
           }
           if (event.name === "checkout.closed") {
             setCheckoutLoading(false);
+            checkoutInProgressRef.current = false;
           }
         },
       });
     } catch (e) {
       console.error("Checkout error:", e);
       setError("Could not open checkout. Please try again.");
+      checkoutInProgressRef.current = false;
       Analytics.track("checkout_error", { error: e?.message });
       checkoutTimeoutRef.current = setTimeout(() => setCheckoutLoading(false), 3000);
     }
