@@ -669,25 +669,48 @@ function VigilAI() {
   // ── Paddle payment success handler ──
   // Paddle calls this directly via the eventCallback — no postMessage needed.
   const checkoutInProgressRef = useRef(false);
+  const paddleInstanceRef = useRef(null);
   const handlePaddleSuccess = useRef(null);
   handlePaddleSuccess.current = async () => {
     // IMMEDIATELY grant UI access — don't wait for webhook verification.
-    // This prevents the beforeunload handler from firing if Paddle navigates.
     setHasPaid(true);
     setShowPaywall(false);
     setCheckoutLoading(false);
     checkoutInProgressRef.current = false;
 
-    // Trigger PDF if that's what they paid for
-    if (paywallFeature === "pdf") {
-      setPdfTrigger(true);
-    }
+    // Close Paddle overlay explicitly so it doesn't block the page
+    try {
+      if (paddleInstanceRef.current?.Checkout?.close) {
+        paddleInstanceRef.current.Checkout.close();
+      }
+    } catch (_) {}
 
     Analytics.track("payment_success", {
       feature: paywallFeature,
       system_count: results?.systems?.length || 0,
       readiness_score: results?.overall_readiness_score,
     });
+
+    // Save scan to dashboard now that they've paid (in case it wasn't saved before)
+    if (isLoggedIn && results) {
+      fetch("/api/save-scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ results, companyInfo, selectedSystems }),
+      })
+        .then(r => r.json())
+        .then(data => { if (data.saved || data.scanId) setScanSaved(true); })
+        .catch(() => {});
+    }
+
+    // Trigger PDF after a short delay to let Paddle overlay fully close
+    // and React state settle
+    const triggerFeature = paywallFeature;
+    setTimeout(() => {
+      if (triggerFeature === "pdf") {
+        setPdfTrigger(true);
+      }
+    }, 800);
 
     // Verify webhook in background (non-blocking) — for server-side record keeping
     try {
@@ -739,6 +762,7 @@ function VigilAI() {
     Analytics.track("paywall_checkout_clicked", { feature });
     try {
       const paddle = await loadPaddle();
+      paddleInstanceRef.current = paddle;
       const userEmail = user?.emailAddresses?.[0]?.emailAddress;
       paddle.Checkout.open({
         items: [{ priceId: PADDLE_PRICE_ID, quantity: 1 }],
