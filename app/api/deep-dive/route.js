@@ -107,9 +107,7 @@ The 8 Annex IV sections must cover:
 For EACH section, provide substantive template_text that a compliance team could use as a starting point for their actual Annex IV submission. The text should incorporate the specific information provided by the user and flag where information is insufficient.`;
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 55000);
-
+    // Use streaming to avoid Vercel timeout — collect chunks server-side, return complete JSON
     const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -118,15 +116,13 @@ For EACH section, provide substantive template_text that a compliance team could
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-3-5-sonnet-20241022",
-        max_tokens: 4000,
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 8000,
         temperature: 0,
+        stream: true,
         messages: [{ role: "user", content: prompt }],
       }),
-      signal: controller.signal,
     });
-
-    clearTimeout(timeout);
 
     if (!anthropicRes.ok) {
       const errBody = await anthropicRes.text();
@@ -137,76 +133,128 @@ For EACH section, provide substantive template_text that a compliance team could
       );
     }
 
-    const data = await anthropicRes.json();
-    const rawText = data.content?.map((c) => c.text || "").join("") || "";
+    // Stream the response back to the client to keep the connection alive
+    // This prevents Vercel's 60s timeout from killing the request
+    const { readable, writable } = new TransformStream();
+    const writer = writable.getWriter();
+    const encoder = new TextEncoder();
 
-    const cleaned = rawText.replace(/```json|```/g, "").trim();
-    let parsed;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch {
-      const match = cleaned.match(/\{[\s\S]*\}/);
-      if (match) {
-        try { parsed = JSON.parse(match[0]); } catch {
-          return Response.json({ error: "AI returned invalid response. Please try again." }, { status: 502 });
+    // Process the stream in the background
+    (async () => {
+      let fullText = "";
+      try {
+        const reader = anthropicRes.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const data = line.slice(6);
+              if (data === "[DONE]") continue;
+              try {
+                const event = JSON.parse(data);
+                if (event.type === "content_block_delta" && event.delta?.text) {
+                  fullText += event.delta.text;
+                  // Send a keep-alive heartbeat every chunk to prevent timeout
+                  await writer.write(encoder.encode(" "));
+                }
+              } catch {
+                // skip unparseable lines
+              }
+            }
+          }
         }
-      } else {
-        return Response.json({ error: "AI returned invalid response. Please try again." }, { status: 502 });
+
+        // Now parse the complete response
+        const cleaned = fullText.replace(/```json|```/g, "").trim();
+        let parsed;
+        try {
+          parsed = JSON.parse(cleaned);
+        } catch {
+          const match = cleaned.match(/\{[\s\S]*\}/);
+          if (match) {
+            try { parsed = JSON.parse(match[0]); } catch {
+              await writer.write(encoder.encode(JSON.stringify({ error: "AI returned invalid response. Please try again." })));
+              await writer.close();
+              return;
+            }
+          } else {
+            await writer.write(encoder.encode(JSON.stringify({ error: "AI returned invalid response. Please try again." })));
+            await writer.close();
+            return;
+          }
+        }
+
+        // Validate and sanitize response fields
+        const result = parsed;
+        result.executive_summary = result.executive_summary || "Executive summary unavailable. Run deep dive with more detailed inputs for a comprehensive assessment.";
+        result.regulatory_risk_score = result.regulatory_risk_score || { score: 0, breakdown: { documentation: 0, technical_measures: 0, organizational_measures: 0, data_governance: 0 } };
+
+        if (result.annex_iv_sections && Array.isArray(result.annex_iv_sections)) {
+          result.annex_iv_sections = result.annex_iv_sections.map(sec => ({
+            ...sec,
+            status: sec.status || "Partial",
+            content_summary: sec.content_summary || "",
+            gaps: Array.isArray(sec.gaps) ? sec.gaps : [],
+            completeness_pct: sec.completeness_pct ?? 0,
+            action_items: sec.action_items || [],
+            evidence_checklist: sec.evidence_checklist || [],
+            conformity_notes: sec.conformity_notes || "",
+          }));
+        }
+
+        result.conformity_readiness = result.conformity_readiness || {};
+        result.conformity_readiness.estimated_cost = result.conformity_readiness.estimated_cost || "Contact for estimate";
+        if (result.conformity_readiness.gaps_to_close) {
+          result.conformity_readiness.gaps_to_close = result.conformity_readiness.gaps_to_close.map(g =>
+            typeof g === 'string' ? { gap: g, action: g, estimated_weeks: 4, priority: "Medium" } : g
+          );
+        }
+
+        result.risk_management_assessment = result.risk_management_assessment || {};
+        result.risk_management_assessment.residual_risk_level = result.risk_management_assessment.residual_risk_level || "Unknown";
+
+        if (result.documentation_checklist && Array.isArray(result.documentation_checklist)) {
+          result.documentation_checklist = result.documentation_checklist.map(item => ({
+            ...item,
+            item: item.item || "",
+            status: item.status || "Not Started",
+            article_reference: item.article_reference || "",
+            notes: item.notes || "",
+          }));
+        }
+
+        // Write the final JSON result (strip the heartbeat spaces by writing the real data)
+        const finalJson = JSON.stringify(result);
+        // We need to send the real data in a way the client can extract it
+        // Use a delimiter the client will look for
+        await writer.write(encoder.encode("\n__VIGIL_RESULT__" + finalJson));
+        await writer.close();
+      } catch (err) {
+        console.error("Stream processing error:", err);
+        try {
+          await writer.write(encoder.encode(JSON.stringify({ error: "Analysis failed. Please try again." })));
+          await writer.close();
+        } catch { /* writer may already be closed */ }
       }
-    }
+    })();
 
-    // Validate and sanitize response fields
-    const result = parsed;
-
-    // Top-level new fields
-    result.executive_summary = result.executive_summary || "Executive summary unavailable. Run deep dive with more detailed inputs for a comprehensive assessment.";
-    result.regulatory_risk_score = result.regulatory_risk_score || { score: 0, breakdown: { documentation: 0, technical_measures: 0, organizational_measures: 0, data_governance: 0 } };
-
-    // Per annex_iv_section — add completeness_pct, action_items, evidence_checklist, conformity_notes
-    if (result.annex_iv_sections && Array.isArray(result.annex_iv_sections)) {
-      result.annex_iv_sections = result.annex_iv_sections.map(sec => ({
-        ...sec,
-        status: ["compliant","partial","non_compliant","not_applicable"].includes(sec.status) ? sec.status : "partial",
-        content_summary: sec.content_summary || "",
-        gaps: Array.isArray(sec.gaps) ? sec.gaps : [],
-        completeness_pct: sec.completeness_pct ?? 0,
-        action_items: sec.action_items || [],
-        evidence_checklist: sec.evidence_checklist || [],
-        conformity_notes: sec.conformity_notes || "",
-      }));
-    }
-
-    // conformity_readiness — add estimated_cost, gaps_to_close as objects
-    result.conformity_readiness = result.conformity_readiness || {};
-    result.conformity_readiness.estimated_cost = result.conformity_readiness.estimated_cost || "Contact for estimate";
-    if (result.conformity_readiness.gaps_to_close) {
-      result.conformity_readiness.gaps_to_close = result.conformity_readiness.gaps_to_close.map(g =>
-        typeof g === 'string' ? { gap: g, action: g, estimated_weeks: 4, priority: "Medium" } : g
-      );
-    }
-
-    // risk_management — add residual_risk_level
-    result.risk_management_assessment = result.risk_management_assessment || {};
-    result.risk_management_assessment.residual_risk_level = result.risk_management_assessment.residual_risk_level || "Unknown";
-
-    // documentation_checklist — add article_reference, notes
-    if (result.documentation_checklist && Array.isArray(result.documentation_checklist)) {
-      result.documentation_checklist = result.documentation_checklist.map(item => ({
-        ...item,
-        item: item.item || "",
-        status: ["complete","partial","missing"].includes(item.status) ? item.status : "missing",
-        article_reference: item.article_reference || "",
-        notes: item.notes || "",
-      }));
-    }
-
-    return Response.json(result, {
-      headers: { "X-RateLimit-Remaining": String(remaining) },
+    return new Response(readable, {
+      headers: {
+        "Content-Type": "text/plain",
+        "X-RateLimit-Remaining": String(remaining),
+        "Transfer-Encoding": "chunked",
+      },
     });
   } catch (err) {
-    if (err.name === "AbortError") {
-      return Response.json({ error: "Analysis timed out. Please try again." }, { status: 504 });
-    }
     console.error("Deep dive error:", err);
     return Response.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
