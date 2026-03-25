@@ -999,7 +999,7 @@ function VigilAI() {
     }
   };
 
-  // ── PDF download via html2pdf.js ──
+  // ── PDF download — opens report in new tab, user prints to PDF ──
   const openPDF = async (leadInfo) => {
     setPdfGenerating(true);
 
@@ -1009,116 +1009,39 @@ function VigilAI() {
         system_count: results?.systems?.length || 0,
         readiness_score: results?.overall_readiness_score,
       });
-      Analytics.startTimer("pdf_render");
 
       const { html, refId } = generatePDFReport(results, companyInfo, selectedSystems, systemDetails, deepDiveResults);
-      console.log("[PDF] HTML length:", html.length, "refId:", refId);
+      const filename = `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}_${refId}`;
 
-      // Load html2pdf.js (cached after first load)
-      const html2pdf = await loadHtml2Pdf();
-      console.log("[PDF] html2pdf loaded");
+      // Open the report in a new tab — the HTML includes print-optimized CSS
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, "_blank");
 
-      // Create an off-screen container to render HTML → PDF
-      const container = document.createElement("div");
-      const styleMatch = html.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
-      const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
-
-      console.log("[PDF] Style found:", !!styleMatch, "Body found:", !!bodyMatch);
-
-      if (styleMatch) {
-        const styleEl = document.createElement("style");
-        styleEl.textContent = styleMatch[1];
-        container.appendChild(styleEl);
-      }
-      container.insertAdjacentHTML("beforeend", bodyMatch ? bodyMatch[1] : html);
-
-      // Use absolute positioning instead of fixed to avoid rendering issues
-      container.style.position = "absolute";
-      container.style.left = "-9999px";
-      container.style.top = "0";
-      container.style.width = "794px"; // A4 width at 96dpi
-      container.style.background = "#fff";
-      container.style.color = "#1e293b";
-      container.style.fontFamily = "'DM Sans', sans-serif";
-      container.style.zIndex = "-1";
-      document.body.appendChild(container);
-
-      console.log("[PDF] Container size:", container.scrollWidth, "x", container.scrollHeight, "children:", container.children.length);
-
-      // Wait for font loading with timeout
-      await Promise.race([
-        document.fonts?.ready || Promise.resolve(),
-        new Promise(r => setTimeout(r, 3000)),
-      ]);
-
-      // Generate the PDF blob
-      console.log("[PDF] Starting html2canvas render...");
-      let pdfBlob;
-      try {
-        pdfBlob = await html2pdf()
-          .set({
-            margin: 0,
-            filename: `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}_${refId}.pdf`,
-            image: { type: "jpeg", quality: 0.95 },
-            html2canvas: {
-              scale: 2,
-              useCORS: true,
-              letterRendering: true,
-              logging: true,
-              windowWidth: 794,
-              windowHeight: 1123,
-            },
-            jsPDF: {
-              unit: "mm",
-              format: "a4",
-              orientation: "portrait",
-            },
-            pagebreak: {
-              mode: ["css", "legacy"],
-              before: ".page-break",
-            },
-          })
-          .from(container)
-          .outputPdf("blob");
-      } finally {
-        // Always clean up off-screen container
-        if (container.parentNode) document.body.removeChild(container);
+      if (win) {
+        // Auto-trigger print dialog after content loads
+        win.addEventListener("load", () => {
+          setTimeout(() => {
+            win.print();
+          }, 1500); // give fonts time to load
+        });
+        Analytics.track("pdf_download_success", { method: "print", file_ref: refId });
+      } else {
+        // Pop-up blocked — offer direct download of HTML instead
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${filename}.html`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setError("Pop-up was blocked. The report has been downloaded as HTML — open it in your browser and use File → Print → Save as PDF.");
       }
 
-      // Trigger download via invisible <a> element
-      console.log("[PDF] Blob created, size:", pdfBlob?.size, "bytes");
-      const url = URL.createObjectURL(pdfBlob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}_${refId}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-
-      // Release the blob URL after a short delay
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-
-      Analytics.track("pdf_download_success", {
-        duration_s: Analytics.getElapsed("pdf_render"),
-        file_ref: refId,
-      });
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
     } catch (e) {
       console.error("PDF generation error:", e);
-
-      // Fallback: open HTML in new tab (original v5 behavior)
-      try {
-        const { html } = generatePDFReport(results, companyInfo, selectedSystems, systemDetails, deepDiveResults);
-        const blob = new Blob([html], { type: "text/html" });
-        const url = URL.createObjectURL(blob);
-        const w = window.open(url, "_blank");
-        if (!w) {
-          setError("PDF generation failed and pop-up was blocked. Please allow pop-ups and try again.");
-        }
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        Analytics.track("pdf_fallback_used", { error: e?.message });
-      } catch (fallbackErr) {
-        setError("Failed to generate the PDF report. Please try again.");
-      }
+      setError("Failed to generate the report. Please try again.");
+      Analytics.track("pdf_error", { error: e?.message });
     } finally {
       setPdfGenerating(false);
     }
