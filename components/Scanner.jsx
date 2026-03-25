@@ -202,6 +202,11 @@ async function classifyWithAI(systems, companyInfo) {
         usesPersonalData: s.usesPersonalData || false,
         euDeployed: s.euDeployed !== false,
         sector: s.sector || "",
+        provider: s.provider || "",
+        dataSources: s.dataSources || "",
+        outputType: s.outputType || "",
+        scaleOfImpact: s.scaleOfImpact || "",
+        safeguards: s.safeguards || [],
       })),
       companyInfo: {
         name: companyInfo.name,
@@ -311,6 +316,9 @@ export function generatePDFReport(results, companyInfo, selectedSystems, systemD
         <td style="width:50%;padding-right:12px;"><div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Key Obligations</div>${(sys.key_obligations||[]).map(o=>`<div style="font-size:11px;color:#334155;margin-bottom:4px;padding-left:10px;border-left:2px solid ${tier.color}40;">${escapeHtml(o)}</div>`).join("")}</td>
         <td style="width:50%;padding-left:12px;"><div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Priority Actions</div>${(sys.priority_actions||[]).map(a=>`<div style="font-size:11px;color:#334155;margin-bottom:4px;padding-left:10px;border-left:2px solid #06b6d440;">${escapeHtml(a)}</div>`).join("")}</td>
       </tr></table>
+      ${(sys.article_references||[]).length > 0 ? `<div style="margin-top:10px;padding:8px 12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;font-size:10px;color:#0369a1;"><strong>Legal basis:</strong> ${sys.article_references.map(a=>escapeHtml(a)).join(", ")}</div>` : ""}
+      ${(sys.compliance_gaps||[]).length > 0 ? `<div style="margin-top:8px;padding:8px 12px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;font-size:10px;"><strong style="color:#dc2626;">Compliance gaps:</strong><ul style="margin:4px 0 0 16px;padding:0;color:#7f1d1d;">${sys.compliance_gaps.map(g=>`<li style="margin-bottom:2px;">${escapeHtml(g)}</li>`).join("")}</ul></div>` : ""}
+      ${sys.safeguards_assessment ? `<div style="margin-top:8px;font-size:10px;color:#64748b;line-height:1.5;"><strong>Safeguards assessment:</strong> ${escapeHtml(sys.safeguards_assessment)}</div>` : ""}
       <div style="display:flex;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid #f1f5f9;font-size:11px;color:#64748b;flex-wrap:wrap;">
         <span>Effort: <strong style="color:${sys.estimated_effort==="High"?"#ef4444":sys.estimated_effort==="Medium"?"#f59e0b":"#10b981"}">${escapeHtml(sys.estimated_effort)}</strong></span><span style="color:#e2e8f0;">|</span><span>${escapeHtml(sys.deadline_relevance)}</span>
         ${sys.annex_iv_required?'<span style="color:#e2e8f0;">|</span><span style="color:#d97706;font-weight:600;">Annex IV Required</span>':''}
@@ -451,6 +459,21 @@ body{font-family:'DM Sans',Arial,Helvetica,sans-serif;color:#1e293b;background:#
   <div class="page-footer"><span>VIGIL AI — ${escapeHtml(companyInfo.name)}</span><span>${refId}</span></div>
 </div>
 
+${results.regulatory_context ? `
+<!-- REGULATORY CONTEXT -->
+<div class="page-section">
+  <div class="section-label">Regulatory Framework</div>
+  <h2 class="section-title">EU AI Act — How It Applies to ${escapeHtml(companyInfo.name)}</h2>
+  <div style="font-size:12px;color:#334155;line-height:1.8;margin-bottom:20px;white-space:pre-wrap;">${escapeHtml(results.regulatory_context)}</div>
+  ${(results.key_dates||[]).length > 0 ? `
+  <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:12px;">Key Compliance Dates</div>
+  <table style="width:100%;border-collapse:collapse;">
+    <tr style="background:#f1f5f9;"><th style="padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:#64748b;border:1px solid #e2e8f0;">Date</th><th style="padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:#64748b;border:1px solid #e2e8f0;">Milestone</th><th style="padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:#64748b;border:1px solid #e2e8f0;">Relevance</th></tr>
+    ${results.key_dates.map((kd,i)=>`<tr style="background:${i%2===0?"#fff":"#f8fafc"};"><td style="padding:8px 12px;font-size:11px;color:#1e293b;font-weight:600;border:1px solid #e2e8f0;white-space:nowrap;">${escapeHtml(kd.date)}</td><td style="padding:8px 12px;font-size:11px;color:#1e293b;border:1px solid #e2e8f0;">${escapeHtml(kd.event)}</td><td style="padding:8px 12px;font-size:11px;color:#64748b;border:1px solid #e2e8f0;">${escapeHtml(kd.relevance)}</td></tr>`).join("")}
+  </table>` : ""}
+  <div class="page-footer"><span>VIGIL AI — ${escapeHtml(companyInfo.name)}</span><span>${refId}</span></div>
+</div>
+` : ""}
 <!-- SYSTEM CLASSIFICATIONS -->
 <div class="page-section">
   <div class="section-label">Section 2</div>
@@ -959,7 +982,7 @@ function VigilAI() {
         return;
       }
       setSelectedSystems(p => [...p, sys]);
-      setSystemDetails(p => ({...p, [sys.name]: { affectsRights:false, autonomousDecisions:false, usesPersonalData:false, euDeployed:true, purpose:"", sector:"" }}));
+      setSystemDetails(p => ({...p, [sys.name]: { affectsRights:false, autonomousDecisions:false, usesPersonalData:false, euDeployed:true, purpose:"", sector:"", provider:"", dataSources:"", outputType:"", scaleOfImpact:"", safeguards:[] }}));
       Analytics.track("system_selected", { system: sys.name, category: sys.category, total_selected: selectedSystems.length + 1 });
     }
   };
@@ -1075,6 +1098,7 @@ function VigilAI() {
 
   // ── PDF download: server-side (PDFShift) → fallback to print-to-PDF ──
   const openPDF = async (leadInfo) => {
+    if (!canDownloadPDF) return;
     setPdfGenerating(true);
 
     try {
@@ -1171,6 +1195,8 @@ function VigilAI() {
   };
 
   const highRiskSystems = results?.systems?.filter(s => s.risk_tier === "HIGH" || s.risk_tier === "UNACCEPTABLE") || [];
+  const pendingDeepDives = highRiskSystems.filter(sys => !deepDiveResults[sys.name]);
+  const canDownloadPDF = pendingDeepDives.length === 0;
   const canP0 = companyInfo.name && companyInfo.industry && companyInfo.size;
   const canP1 = selectedSystems.length > 0;
 
@@ -1280,7 +1306,19 @@ function VigilAI() {
             <Toggle label="Affects individuals' rights or safety" description="Hiring, credit, medical, services access" checked={systemDetails[sys.name]?.affectsRights||false} onChange={v=>updateSD(sys.name,"affectsRights",v)}/>
             <Toggle label="Makes autonomous decisions" description="Decides without human review or override" checked={systemDetails[sys.name]?.autonomousDecisions||false} onChange={v=>updateSD(sys.name,"autonomousDecisions",v)}/>
             <Toggle label="Processes personal/biometric data" description="Handles PII, facial data, voice prints, etc." checked={systemDetails[sys.name]?.usesPersonalData||false} onChange={v=>updateSD(sys.name,"usesPersonalData",v)}/>
-            <Toggle label="Deployed in EU or serves EU users" description="Hosted in EU or outputs reach EU individuals" checked={systemDetails[sys.name]?.euDeployed!==false} onChange={v=>updateSD(sys.name,"euDeployed",v)}/></div>))}
+            <Toggle label="Deployed in EU or serves EU users" description="Hosted in EU or outputs reach EU individuals" checked={systemDetails[sys.name]?.euDeployed!==false} onChange={v=>updateSD(sys.name,"euDeployed",v)}/>
+            <div style={{marginBottom:"12px"}}><label style={{display:"block",fontSize:"12px",fontWeight:600,color:"#94A3B8",marginBottom:"5px",letterSpacing:"0.05em",textTransform:"uppercase"}}>Provider / Vendor</label><input value={systemDetails[sys.name]?.provider||""} onChange={e=>updateSD(sys.name,"provider",e.target.value)} placeholder="e.g. Built in-house, OpenAI API, vendor name" style={{width:"100%",padding:"10px 14px",borderRadius:"8px",border:"1px solid #1E293B",background:"#0B1222",color:"#E2E8F0",fontSize:"13px",outline:"none",fontFamily:"'DM Sans',sans-serif",boxSizing:"border-box"}} /></div>
+            <div style={{marginBottom:"12px"}}><label style={{display:"block",fontSize:"12px",fontWeight:600,color:"#94A3B8",marginBottom:"5px",letterSpacing:"0.05em",textTransform:"uppercase"}}>Data Sources</label><input value={systemDetails[sys.name]?.dataSources||""} onChange={e=>updateSD(sys.name,"dataSources",e.target.value)} placeholder="e.g. Customer emails, CVs, financial transactions, medical records" style={{width:"100%",padding:"10px 14px",borderRadius:"8px",border:"1px solid #1E293B",background:"#0B1222",color:"#E2E8F0",fontSize:"13px",outline:"none",fontFamily:"'DM Sans',sans-serif",boxSizing:"border-box"}} /></div>
+            <div style={{marginBottom:"12px"}}><label style={{display:"block",fontSize:"12px",fontWeight:600,color:"#94A3B8",marginBottom:"5px",letterSpacing:"0.05em",textTransform:"uppercase"}}>Output Type</label><select value={systemDetails[sys.name]?.outputType||""} onChange={e=>updateSD(sys.name,"outputType",e.target.value)} style={{width:"100%",padding:"10px 14px",borderRadius:"8px",border:"1px solid #1E293B",background:"#0B1222",color:systemDetails[sys.name]?.outputType?"#E2E8F0":"#64748B",fontSize:"13px",outline:"none",fontFamily:"'DM Sans',sans-serif",boxSizing:"border-box",cursor:"pointer"}}><option value="">Select output type</option><option value="Recommendations for human review">Recommendations for human review</option><option value="Automated decisions (no human review)">Automated decisions (no human review)</option><option value="Content generation">Content generation</option><option value="Risk scores / classifications">Risk scores / classifications</option><option value="Predictions / forecasts">Predictions / forecasts</option><option value="Other">Other</option></select></div>
+            <div style={{marginBottom:"12px"}}><label style={{display:"block",fontSize:"12px",fontWeight:600,color:"#94A3B8",marginBottom:"5px",letterSpacing:"0.05em",textTransform:"uppercase"}}>Scale of Impact</label><select value={systemDetails[sys.name]?.scaleOfImpact||""} onChange={e=>updateSD(sys.name,"scaleOfImpact",e.target.value)} style={{width:"100%",padding:"10px 14px",borderRadius:"8px",border:"1px solid #1E293B",background:"#0B1222",color:systemDetails[sys.name]?.scaleOfImpact?"#E2E8F0":"#64748B",fontSize:"13px",outline:"none",fontFamily:"'DM Sans',sans-serif",boxSizing:"border-box",cursor:"pointer"}}><option value="">How many people affected?</option><option value="< 100 people">&lt; 100 people</option><option value="100-1,000 people">100–1,000 people</option><option value="1,000-10,000 people">1,000–10,000 people</option><option value="10,000-100,000 people">10,000–100,000 people</option><option value="100,000+ people">100,000+ people</option></select></div>
+            <div style={{marginBottom:"12px"}}><label style={{display:"block",fontSize:"12px",fontWeight:600,color:"#94A3B8",marginBottom:"8px",letterSpacing:"0.05em",textTransform:"uppercase"}}>Existing Safeguards</label>
+{["Human review of outputs","Bias/fairness testing","Logging & audit trail","User can appeal/override","Regular accuracy monitoring"].map(sg=>{
+  const checked = (systemDetails[sys.name]?.safeguards||[]).includes(sg);
+  return <div key={sg} onClick={()=>{const cur=systemDetails[sys.name]?.safeguards||[];updateSD(sys.name,"safeguards",checked?cur.filter(s=>s!==sg):[...cur,sg]);}} style={{display:"flex",alignItems:"center",gap:"8px",marginBottom:"6px",cursor:"pointer",fontSize:"12px",color:"#E2E8F0"}}>
+    <div style={{width:"16px",height:"16px",borderRadius:"4px",border:`1px solid ${checked?"#06B6D4":"#334155"}`,background:checked?"#06B6D420":"transparent",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"10px",color:"#06B6D4",flexShrink:0}}>{checked&&"✓"}</div>
+    {sg}
+  </div>;
+})}</div></div>))}
           <div className="step-buttons" style={{marginTop:"20px"}}><Button onClick={()=>{setStep(1);Analytics.track("funnel_step_back",{from:2,to:1});}} variant="secondary">← Back</Button><Button onClick={()=>{setStep(3);Analytics.track("funnel_step_complete",{from:2,to:3,step_name:"system_details",duration_s:Analytics.getElapsed("step_2")});Analytics.startTimer("step_3");}}>Review →</Button></div></div>)}
 
         {/* ═══ STEP 3: REVIEW ═══ */}
@@ -1314,10 +1352,18 @@ function VigilAI() {
             </div>
           )}
 
-          {/* ── CHANGE v7: PDF banner — gated behind payment ── */}
+          {/* ── PDF banner — gated behind payment + deep dive completion ── */}
           <div className="dd-banner-flex" style={{background:"linear-gradient(135deg,#06B6D415,#6366F115)",border:"1px solid #6366F130",borderRadius:"10px",padding:"14px 20px",marginBottom:"16px"}}>
-            <div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>{hasPaid ? "📄" : "🔒"} {hasPaid ? "Download PDF report" : "Unlock full report"}{Object.keys(deepDiveResults).length > 0 ? " (includes deep dives)" : ""}</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"2px"}}>{pdfGenerating ? "Rendering your report — this takes a few seconds..." : hasPaid ? "For your board, DPO, or legal team" : "Professional PDF with deep analysis — €199"}</div></div>
-            <Button onClick={()=>{if(pdfGenerating)return; if(!hasPaid){requirePayment("pdf");} else {openPDF(null);}}} disabled={pdfGenerating} style={{whiteSpace:"nowrap",flexShrink:0}}>{pdfGenerating?<span style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Generating...</span>:hasPaid?"Download PDF":"Unlock Report →"}</Button>
+            {!hasPaid ? (
+              <><div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>🔒 Unlock full report{Object.keys(deepDiveResults).length > 0 ? " (includes deep dives)" : ""}</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"2px"}}>Professional PDF with deep analysis — €199</div></div>
+              <Button onClick={()=>requirePayment("pdf")} style={{whiteSpace:"nowrap",flexShrink:0}}>Unlock Report →</Button></>
+            ) : !canDownloadPDF ? (
+              <><div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>🔬 Complete {pendingDeepDives.length} deep dive{pendingDeepDives.length > 1 ? "s" : ""} to unlock your full report</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"4px"}}>{pendingDeepDives.map(s=>s.name).join(", ")}</div></div>
+              <Button onClick={()=>{setStep(5);Analytics.track("deep_dive_banner_click",{pending_count:pendingDeepDives.length});}} variant="accent" style={{whiteSpace:"nowrap",flexShrink:0}}>Start Deep Dives →</Button></>
+            ) : (
+              <><div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>📄 Download PDF report{Object.keys(deepDiveResults).length > 0 ? " (includes deep dives)" : ""}</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"2px"}}>{pdfGenerating ? "Rendering your report — this takes a few seconds..." : "For your board, DPO, or legal team"}</div></div>
+              <Button onClick={()=>{if(pdfGenerating)return;openPDF(null);}} disabled={pdfGenerating} style={{whiteSpace:"nowrap",flexShrink:0}}>{pdfGenerating?<span style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Generating...</span>:"Download PDF"}</Button></>
+            )}
           </div>
 
           <div className="results-top-grid" style={{marginBottom:"16px"}}>
@@ -1371,8 +1417,8 @@ function VigilAI() {
             {(results.recommended_first_steps||[]).map((s,i)=><div key={i} style={{display:"flex",gap:"10px",marginBottom:"8px"}}><div style={{width:"20px",height:"20px",borderRadius:"50%",flexShrink:0,background:i===0?"linear-gradient(135deg,#06B6D4,#6366F1)":"#1E293B",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"10px",fontWeight:700,color:i===0?"#fff":"#64748B"}}>{i+1}</div><span style={{fontSize:"13px",color:"#E2E8F0",lineHeight:1.5}}>{s}</span></div>)}
           </div>
 
-          {/* ── CHANGE v7: Bottom PDF button — gated behind payment ── */}
-          <div style={{display:"flex",gap:"10px",justifyContent:"center",flexWrap:"wrap"}}><Button onClick={()=>{if(pdfGenerating)return; if(!hasPaid){requirePayment("pdf");} else {openPDF(null);}}} disabled={pdfGenerating}>{pdfGenerating?<span style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Generating...</span>:hasPaid?"📄 Download PDF":"🔒 Unlock Full Report — €199"}</Button><Button onClick={()=>{setStep(0);setResults(null);setSelectedSystems([]);setSystemDetails({});setExpandedSystem(null);setDeepDiveResults({});setDeepDiveSystem(null);setLeadCaptured(false);setLeadDismissed(false);Analytics.track("new_scan_started",{previous_score:results?.overall_readiness_score});Analytics.startTimer("step_0");}} variant="secondary">New Scan</Button></div>
+          {/* ── Bottom PDF button — gated behind payment + deep dive completion ── */}
+          <div style={{display:"flex",gap:"10px",justifyContent:"center",flexWrap:"wrap"}}><Button onClick={()=>{if(pdfGenerating)return; if(!hasPaid){requirePayment("pdf");} else if(!canDownloadPDF){setStep(5);Analytics.track("deep_dive_banner_click",{pending_count:pendingDeepDives.length});} else {openPDF(null);}}} disabled={pdfGenerating}>{pdfGenerating?<span style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Generating...</span>:!hasPaid?"🔒 Unlock Full Report — €199":!canDownloadPDF?`🔬 Complete ${pendingDeepDives.length} Deep Dive${pendingDeepDives.length>1?"s":""}…`:"📄 Download PDF"}</Button><Button onClick={()=>{setStep(0);setResults(null);setSelectedSystems([]);setSystemDetails({});setExpandedSystem(null);setDeepDiveResults({});setDeepDiveSystem(null);setLeadCaptured(false);setLeadDismissed(false);Analytics.track("new_scan_started",{previous_score:results?.overall_readiness_score});Analytics.startTimer("step_0");}} variant="secondary">New Scan</Button></div>
           <div style={{fontSize:"10px",color:"#475569",textAlign:"center",marginTop:"16px"}}>AI-generated. Not legal advice. Consult qualified counsel.</div>
         </div>)}
 

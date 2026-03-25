@@ -83,7 +83,7 @@ export async function POST(request) {
   const desc = systems
     .map(
       (s, i) =>
-        `System ${i + 1}: "${sanitize(s.name, 100)}" (${sanitize(s.category, 60)})\n  Purpose: ${sanitize(s.purpose || s.desc || "N/A", 500)}\n  Rights: ${s.affectsRights ? "Y" : "N"} | Autonomous: ${s.autonomousDecisions ? "Y" : "N"} | PII: ${s.usesPersonalData ? "Y" : "N"} | EU: ${s.euDeployed ? "Y" : "N"}\n  Sector: ${sanitize(s.sector || companyInfo.industry, 80)}`
+        `System ${i + 1}: "${sanitize(s.name, 100)}" (${sanitize(s.category, 60)})\n  Purpose: ${sanitize(s.purpose || s.desc || "N/A", 500)}\n  Provider: ${sanitize(s.provider || "Not specified", 200)}\n  Data sources: ${sanitize(s.dataSources || "Not specified", 500)}\n  Output type: ${sanitize(s.outputType || "Not specified", 200)}\n  Scale of impact: ${sanitize(s.scaleOfImpact || "Not specified", 200)}\n  Safeguards in place: ${Array.isArray(s.safeguards) && s.safeguards.length ? s.safeguards.map(sg => sanitize(sg, 200)).join(", ") : "None specified"}\n  Rights: ${s.affectsRights ? "Y" : "N"} | Autonomous: ${s.autonomousDecisions ? "Y" : "N"} | PII: ${s.usesPersonalData ? "Y" : "N"} | EU: ${s.euDeployed ? "Y" : "N"}\n  Sector: ${sanitize(s.sector || companyInfo.industry, 80)}`
     )
     .join("\n\n");
 
@@ -95,7 +95,15 @@ SYSTEMS:
 ${desc}
 
 Respond in pure JSON (no markdown):
-{"systems":[{"name":"...","risk_tier":"UNACCEPTABLE"|"HIGH"|"LIMITED"|"MINIMAL","confidence":0.0-1.0,"reasoning":"2-3 sentences citing Art. 5/6/Annex III/Art. 50","key_obligations":["..."],"priority_actions":["..."],"estimated_effort":"Low"|"Medium"|"High","deadline_relevance":"...","annex_iv_required":true/false,"documentation_needed":["..."]}],"overall_readiness_score":0-100,"overall_summary":"3-4 sentences","top_3_risks":["..."],"recommended_first_steps":["step 1","step 2","step 3","step 4","step 5"],"estimated_compliance_cost":"€X–€Y","compliance_timeline":"X weeks/months"}
+{"systems":[{"name":"...","risk_tier":"UNACCEPTABLE"|"HIGH"|"LIMITED"|"MINIMAL","confidence":0.0-1.0,"reasoning":"3-4 sentences citing specific articles (Art. 5/6/Annex III/Art. 50) and Annex sections","key_obligations":["..."],"priority_actions":["..."],"estimated_effort":"Low"|"Medium"|"High","deadline_relevance":"...","annex_iv_required":true/false,"documentation_needed":["..."],"article_references":["Art. 6(2)","Annex III §1(a)"],"compliance_gaps":["No conformity assessment","Missing bias testing"],"safeguards_assessment":"Brief assessment of reported safeguards vs what the EU AI Act requires for this risk tier"}],"overall_readiness_score":0-100,"overall_summary":"3-4 sentences","top_3_risks":["..."],"recommended_first_steps":["step 1","step 2","step 3","step 4","step 5"],"estimated_compliance_cost":"€X–€Y","compliance_timeline":"X weeks/months","regulatory_context":"2-3 paragraph overview of how the EU AI Act applies to this company in this industry, with specific article references","key_dates":[{"date":"February 2, 2025","event":"Prohibited AI ban in effect","relevance":"Check if any systems fall under Art. 5"},{"date":"August 2, 2026","event":"High-risk obligations apply","relevance":"Relevant for N systems"}]}
+
+Instructions:
+- Provide 3-4 sentences of reasoning per system, citing specific EU AI Act articles and Annex sections (e.g. Art. 6(2), Annex III §1(a), Art. 50(1)).
+- For article_references, list every specific article and annex section that applies to each system.
+- For compliance_gaps, provide actionable items the company must address — be specific about what is missing or non-compliant.
+- Assess the reported safeguards against what the EU AI Act actually requires for the assigned risk tier. If safeguards are insufficient, say what additional measures are needed.
+- For regulatory_context, explain how the EU AI Act applies to this specific company given its industry, size, and EU presence. Reference specific articles.
+- For key_dates, include all relevant EU AI Act milestones and explain their relevance to this company's specific systems.
 
 Rules: UNACCEPTABLE(Art.5): social scoring, real-time biometric in public, manipulation. HIGH(Art.6+Annex III): critical infrastructure, education, employment, essential services, law enforcement, credit scoring. LIMITED(Art.50): chatbots, emotion recognition, deepfakes. MINIMAL: spam filters, analytics, games.`;
 
@@ -113,7 +121,7 @@ Rules: UNACCEPTABLE(Art.5): social scoring, real-time biometric in public, manip
       },
       body: JSON.stringify({
         model: "claude-sonnet-4-20250514",
-        max_tokens: 4000,
+        max_tokens: 6000,
         messages: [{ role: "user", content: prompt }],
       }),
       signal: controller.signal,
@@ -172,7 +180,14 @@ Rules: UNACCEPTABLE(Art.5): social scoring, real-time biometric in public, manip
       reasoning: sys.reasoning || "Classification pending.",
       key_obligations: Array.isArray(sys.key_obligations) ? sys.key_obligations : [],
       priority_actions: Array.isArray(sys.priority_actions) ? sys.priority_actions : [],
+      article_references: Array.isArray(sys.article_references) ? sys.article_references : [],
+      compliance_gaps: Array.isArray(sys.compliance_gaps) ? sys.compliance_gaps : [],
+      safeguards_assessment: sys.safeguards_assessment || "",
     }));
+
+    // Validate and default top-level new fields
+    parsed.regulatory_context = parsed.regulatory_context || "";
+    parsed.key_dates = Array.isArray(parsed.key_dates) ? parsed.key_dates : [];
 
     return Response.json(parsed, {
       headers: {
