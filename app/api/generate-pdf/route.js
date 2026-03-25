@@ -46,8 +46,9 @@ export async function POST(request) {
         body: JSON.stringify({
           source: html,
           format: "A4",
-          margin: "10mm",
+          margin: "0",
           use_print: true,
+          delay: 2000,
         }),
       });
       if (res.ok) {
