@@ -999,7 +999,7 @@ function VigilAI() {
     }
   };
 
-  // ── PDF download — opens report in new tab, user prints to PDF ──
+  // ── PDF download: server-side (PDFShift) → fallback to print-to-PDF ──
   const openPDF = async (leadInfo) => {
     setPdfGenerating(true);
 
@@ -1011,30 +1011,48 @@ function VigilAI() {
       });
 
       const { html, refId } = generatePDFReport(results, companyInfo, selectedSystems, systemDetails, deepDiveResults);
-      const filename = `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}_${refId}`;
+      const pdfFilename = `VIGIL-AI_${companyInfo.name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}_${refId}.pdf`;
 
-      // Open the report in a new tab — the HTML includes print-optimized CSS
+      // Try server-side PDF first (PDFShift — one-click download)
+      if (isLoggedIn) {
+        try {
+          const serverRes = await fetch("/api/generate-pdf", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ html, filename: pdfFilename }),
+          });
+          if (serverRes.ok && serverRes.headers.get("content-type")?.includes("application/pdf")) {
+            const blob = await serverRes.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url; a.download = pdfFilename;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            Analytics.track("pdf_download_success", { method: "server", file_ref: refId });
+            return;
+          }
+          // Server returned fallback signal — continue to print-to-PDF
+        } catch (serverErr) {
+          console.warn("[PDF] Server unavailable, using print fallback:", serverErr.message);
+        }
+      }
+
+      // Fallback: open report in new tab with auto-print dialog
       const blob = new Blob([html], { type: "text/html" });
       const url = URL.createObjectURL(blob);
       const win = window.open(url, "_blank");
 
       if (win) {
-        // Auto-trigger print dialog after content loads
         win.addEventListener("load", () => {
-          setTimeout(() => {
-            win.print();
-          }, 1500); // give fonts time to load
+          setTimeout(() => { win.print(); }, 1500);
         });
         Analytics.track("pdf_download_success", { method: "print", file_ref: refId });
       } else {
-        // Pop-up blocked — offer direct download of HTML instead
         const a = document.createElement("a");
         a.href = url;
-        a.download = `${filename}.html`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setError("Pop-up was blocked. The report has been downloaded as HTML — open it in your browser and use File → Print → Save as PDF.");
+        a.download = `${pdfFilename.replace(".pdf", "")}.html`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setError("Pop-up was blocked. The report was downloaded as HTML — open it and use File → Print → Save as PDF.");
       }
 
       setTimeout(() => URL.revokeObjectURL(url), 120000);
