@@ -317,8 +317,10 @@ export function generatePDFReport(results, companyInfo, selectedSystems, systemD
         <td style="width:50%;padding-left:12px;"><div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Priority Actions</div>${(sys.priority_actions||[]).map(a=>`<div style="font-size:11px;color:#334155;margin-bottom:4px;padding-left:10px;border-left:2px solid #06b6d440;">${escapeHtml(a)}</div>`).join("")}</td>
       </tr></table>
       ${(sys.article_references||[]).length > 0 ? `<div style="margin-top:10px;padding:8px 12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;font-size:10px;color:#0369a1;"><strong>Legal basis:</strong> ${sys.article_references.map(a=>escapeHtml(a)).join(", ")}</div>` : ""}
-      ${(sys.compliance_gaps||[]).length > 0 ? `<div style="margin-top:8px;padding:8px 12px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;font-size:10px;"><strong style="color:#dc2626;">Compliance gaps:</strong><ul style="margin:4px 0 0 16px;padding:0;color:#7f1d1d;">${sys.compliance_gaps.map(g=>`<li style="margin-bottom:2px;">${escapeHtml(g)}</li>`).join("")}</ul></div>` : ""}
-      ${sys.safeguards_assessment ? `<div style="margin-top:8px;font-size:10px;color:#64748b;line-height:1.5;"><strong>Safeguards assessment:</strong> ${escapeHtml(sys.safeguards_assessment)}</div>` : ""}
+      ${sys.annex_iii_category ? `<div style="margin-top:8px;padding:8px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:10px;color:#1d4ed8;"><strong>Annex III Category:</strong> ${escapeHtml(sys.annex_iii_category)}</div>` : ""}
+      ${(sys.compliance_gaps||[]).length > 0 ? (typeof (sys.compliance_gaps[0]) === "object" ? `<div style="margin-top:8px;"><div style="font-size:10px;font-weight:700;color:#dc2626;margin-bottom:4px;">Compliance Gaps</div><table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="background:#fef2f2;"><th style="padding:4px 8px;text-align:left;color:#991b1b;border:1px solid #fecaca;">Gap</th><th style="padding:4px 8px;text-align:left;color:#991b1b;border:1px solid #fecaca;">Requirement</th><th style="padding:4px 8px;text-align:left;color:#991b1b;border:1px solid #fecaca;">Effort</th></tr>${sys.compliance_gaps.map((g,gi)=>`<tr style="background:${gi%2===0?"#fff":"#fef2f2"};"><td style="padding:4px 8px;color:#1e293b;border:1px solid #fecaca;">${escapeHtml(g.gap)}</td><td style="padding:4px 8px;color:#475569;border:1px solid #fecaca;">${escapeHtml(g.requirement)}</td><td style="padding:4px 8px;color:${g.effort==="High"?"#dc2626":g.effort==="Medium"?"#d97706":"#059669"};font-weight:600;border:1px solid #fecaca;">${escapeHtml(g.effort)}</td></tr>`).join("")}</table></div>` : `<div style="margin-top:8px;padding:8px 12px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;font-size:10px;"><strong style="color:#dc2626;">Compliance gaps:</strong><ul style="margin:4px 0 0 16px;padding:0;color:#7f1d1d;">${sys.compliance_gaps.map(g=>`<li style="margin-bottom:2px;">${escapeHtml(typeof g === "string" ? g : g.gap || "")}</li>`).join("")}</ul></div>`) : ""}
+      ${sys.safeguards_assessment ? (typeof sys.safeguards_assessment === "object" ? `<div style="margin-top:8px;font-size:10px;color:#64748b;line-height:1.5;"><strong>Safeguards:</strong> Reported: ${escapeHtml(String(sys.safeguards_assessment.reported || 0))} | Required: ${escapeHtml(String(sys.safeguards_assessment.required || 0))} | Missing: ${escapeHtml(String(sys.safeguards_assessment.missing || 0))} | Adequacy: <strong style="color:${sys.safeguards_assessment.adequacy==="Adequate"?"#059669":sys.safeguards_assessment.adequacy==="Partial"?"#d97706":"#dc2626"}">${escapeHtml(sys.safeguards_assessment.adequacy || "Unknown")}</strong></div>` : `<div style="margin-top:8px;font-size:10px;color:#64748b;line-height:1.5;"><strong>Safeguards assessment:</strong> ${escapeHtml(sys.safeguards_assessment)}</div>`) : ""}
+      ${sys.cost_breakdown?.total && sys.cost_breakdown.total !== "Contact for estimate" ? `<div style="margin-top:8px;padding:8px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;font-size:10px;color:#92400e;"><strong>Est. Compliance Cost:</strong> ${sys.cost_breakdown.documentation ? "Documentation: "+escapeHtml(sys.cost_breakdown.documentation)+" | " : ""}${sys.cost_breakdown.technical_measures ? "Technical: "+escapeHtml(sys.cost_breakdown.technical_measures)+" | " : ""}${sys.cost_breakdown.conformity_assessment ? "Conformity: "+escapeHtml(sys.cost_breakdown.conformity_assessment)+" | " : ""}<strong style="color:#b45309;">Total: ${escapeHtml(sys.cost_breakdown.total)}</strong></div>` : ""}
       <div style="display:flex;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid #f1f5f9;font-size:11px;color:#64748b;flex-wrap:wrap;">
         <span>Effort: <strong style="color:${sys.estimated_effort==="High"?"#ef4444":sys.estimated_effort==="Medium"?"#f59e0b":"#10b981"}">${escapeHtml(sys.estimated_effort)}</strong></span><span style="color:#e2e8f0;">|</span><span>${escapeHtml(sys.deadline_relevance)}</span>
         ${sys.annex_iv_required?'<span style="color:#e2e8f0;">|</span><span style="color:#d97706;font-weight:600;">Annex IV Required</span>':''}
@@ -333,6 +335,7 @@ export function generatePDFReport(results, companyInfo, selectedSystems, systemD
       return `<div class="page-section">
         <div class="section-label" style="color:#6366f1;">Annex IV Deep Dive</div>
         <h2 class="section-title">${escapeHtml(sysName)}</h2>
+        ${dd.executive_summary ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px 20px;margin-bottom:20px;page-break-inside:avoid;"><div style="font-size:10px;font-weight:700;color:#6366f1;text-transform:uppercase;margin-bottom:8px;">Executive Summary</div><p style="font-size:12px;color:#334155;line-height:1.7;margin:0;">${escapeHtml(dd.executive_summary)}</p></div>` : ""}
         <table style="width:100%;border-collapse:collapse;margin-bottom:20px;"><tr>
           <td style="width:33%;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;text-align:center;">
             <div style="font-size:10px;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Compliance Score</div>
@@ -350,16 +353,29 @@ export function generatePDFReport(results, companyInfo, selectedSystems, systemD
             <div style="font-size:16px;font-weight:700;color:${dd.risk_management_assessment?.mitigation_adequacy==="Adequate"?"#10b981":"#f59e0b"};margin-top:6px;">${dd.risk_management_assessment?.mitigation_adequacy || "Unknown"}</div>
           </td>
         </tr></table>
+        ${dd.regulatory_risk_score?.breakdown ? `<div style="margin-bottom:20px;padding:14px 18px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;page-break-inside:avoid;">
+          <div style="font-size:10px;font-weight:700;color:#6366f1;text-transform:uppercase;margin-bottom:10px;">Regulatory Risk Score: <span style="font-size:16px;">${dd.regulatory_risk_score.score || 0}</span><span style="font-size:10px;color:#64748b;">/100</span></div>
+          ${["documentation","technical_measures","organizational_measures","data_governance"].map(dim => {
+            const val = dd.regulatory_risk_score.breakdown[dim] || 0;
+            const label = dim.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+            const barColor = val >= 70 ? "#10b981" : val >= 40 ? "#f59e0b" : "#ef4444";
+            return `<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:10px;margin-bottom:2px;"><span style="color:#475569;">${label}</span><span style="font-weight:600;color:${barColor};">${val}/100</span></div><div style="height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden;"><div style="height:100%;width:${val}%;background:${barColor};border-radius:3px;"></div></div></div>`;
+          }).join("")}
+        </div>` : ""}
         <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:10px;">Documentation Sections</div>
         ${(dd.annex_iv_sections||[]).map(sec => `
           <div style="border:1px solid #e2e8f0;border-radius:6px;padding:14px;margin-bottom:10px;page-break-inside:avoid;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
-              <div style="font-size:12px;font-weight:600;color:#1e293b;">${sec.section_number ? "§"+sec.section_number+" " : ""}${escapeHtml(sec.title)}</div>
+              <div style="font-size:12px;font-weight:600;color:#1e293b;">${sec.section_number ? "§"+sec.section_number+" " : ""}${escapeHtml(sec.title)}${sec.completeness_pct !== undefined ? ` <span style="font-size:10px;color:#64748b;font-weight:400;">(${sec.completeness_pct}% complete)</span>` : ""}</div>
               <span style="font-size:10px;padding:2px 8px;border-radius:10px;background:${sec.status_color==="green"?"#d1fae5":sec.status_color==="amber"?"#fef3c7":"#fee2e2"};color:${sec.status_color==="green"?"#059669":sec.status_color==="amber"?"#d97706":"#dc2626"};font-weight:600;">${escapeHtml(sec.status)}</span>
             </div>
+            ${sec.completeness_pct !== undefined ? `<div style="height:4px;background:#e2e8f0;border-radius:2px;overflow:hidden;margin-bottom:8px;"><div style="height:100%;width:${sec.completeness_pct}%;background:${sec.completeness_pct>=70?"#10b981":sec.completeness_pct>=40?"#f59e0b":"#ef4444"};border-radius:2px;"></div></div>` : ""}
             <p style="font-size:11px;color:#475569;margin:0 0 8px;line-height:1.5;">${escapeHtml(sec.content_summary)}</p>
             ${sec.template_text ? `<div style="background:#f8fafc;border-left:3px solid #6366f1;padding:10px 14px;margin:8px 0;font-size:11px;color:#334155;line-height:1.6;font-style:italic;">${escapeHtml(sec.template_text)}</div>` : ""}
             ${sec.gaps?.length ? `<div style="font-size:10px;color:#dc2626;margin-top:6px;">Gaps: ${sec.gaps.map(g => escapeHtml(g)).join(" | ")}</div>` : ""}
+            ${sec.conformity_notes ? `<div style="font-size:10px;color:#6366f1;margin-top:4px;">Conformity notes: ${escapeHtml(sec.conformity_notes)}</div>` : ""}
+            ${(sec.action_items||[]).length > 0 ? `<div style="margin-top:8px;"><div style="font-size:9px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:4px;">Action Items</div><table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="background:#f1f5f9;"><th style="padding:3px 6px;text-align:left;color:#64748b;border:1px solid #e2e8f0;">Task</th><th style="padding:3px 6px;text-align:left;color:#64748b;border:1px solid #e2e8f0;">Responsible</th><th style="padding:3px 6px;text-align:left;color:#64748b;border:1px solid #e2e8f0;">Deadline</th><th style="padding:3px 6px;text-align:left;color:#64748b;border:1px solid #e2e8f0;">Effort</th></tr>${sec.action_items.map((ai,aii)=>`<tr style="background:${aii%2===0?"#fff":"#f8fafc"};"><td style="padding:3px 6px;color:#334155;border:1px solid #e2e8f0;">${escapeHtml(ai.task)}</td><td style="padding:3px 6px;color:#475569;border:1px solid #e2e8f0;">${escapeHtml(ai.responsible)}</td><td style="padding:3px 6px;color:#475569;border:1px solid #e2e8f0;">${escapeHtml(ai.deadline)}</td><td style="padding:3px 6px;color:${ai.effort==="High"?"#dc2626":ai.effort==="Medium"?"#d97706":"#059669"};font-weight:600;border:1px solid #e2e8f0;">${escapeHtml(ai.effort)}</td></tr>`).join("")}</table></div>` : ""}
+            ${(sec.evidence_checklist||[]).length > 0 ? `<div style="margin-top:6px;"><div style="font-size:9px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:4px;">Evidence Checklist</div>${sec.evidence_checklist.map(ec=>`<div style="font-size:10px;margin-bottom:2px;color:${ec.status==="Available"||ec.status==="Complete"?"#059669":ec.status==="Partial"?"#d97706":"#dc2626"};">[${ec.status==="Available"||ec.status==="Complete"?"DONE":ec.status==="Partial"?"WIP":"TODO"}] ${escapeHtml(ec.document)} <span style="color:#94a3b8;">(${escapeHtml(ec.criticality)})</span></div>`).join("")}</div>` : ""}
           </div>
         `).join("")}
         ${(dd.documentation_checklist||[]).length > 0 ? `
@@ -459,6 +475,32 @@ body{font-family:'DM Sans',Arial,Helvetica,sans-serif;color:#1e293b;background:#
   <div class="page-footer"><span>VIGIL AI — ${escapeHtml(companyInfo.name)}</span><span>${refId}</span></div>
 </div>
 
+${results.compliance_roadmap && (Object.values(results.compliance_roadmap).some(arr => arr?.length > 0)) ? `
+<!-- COMPLIANCE ROADMAP -->
+<div class="page-section">
+  <div class="section-label" style="color:#06b6d4;">Compliance Planning</div>
+  <h2 class="section-title">Compliance Roadmap</h2>
+  <p style="font-size:12px;color:#475569;margin-bottom:20px;line-height:1.6;">Phased action plan to achieve EU AI Act compliance before the enforcement deadline.</p>
+  <table style="width:100%;border-collapse:collapse;">
+    <tr style="vertical-align:top;">
+      ${[
+        {key:"immediate_actions",label:"Immediate (0-30 days)",color:"#ef4444",bg:"#fef2f2"},
+        {key:"short_term",label:"Short-term (1-3 months)",color:"#f59e0b",bg:"#fffbeb"},
+        {key:"medium_term",label:"Medium-term (3-6 months)",color:"#06b6d4",bg:"#ecfeff"},
+        {key:"pre_deadline",label:"Pre-deadline",color:"#8b5cf6",bg:"#f5f3ff"},
+      ].map(phase => `
+        <td style="width:25%;padding:10px;vertical-align:top;">
+          <div style="border:1px solid ${phase.color}30;border-radius:8px;padding:14px;background:${phase.bg};min-height:120px;">
+            <div style="font-size:10px;font-weight:700;color:${phase.color};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;border-bottom:2px solid ${phase.color}40;padding-bottom:6px;">${phase.label}</div>
+            ${(results.compliance_roadmap[phase.key]||[]).map(item => `<div style="font-size:11px;color:#334155;margin-bottom:5px;padding-left:8px;border-left:2px solid ${phase.color}40;">${escapeHtml(item)}</div>`).join("") || '<div style="font-size:11px;color:#94a3b8;font-style:italic;">No items</div>'}
+          </div>
+        </td>
+      `).join("")}
+    </tr>
+  </table>
+  <div class="page-footer"><span>VIGIL AI — ${escapeHtml(companyInfo.name)}</span><span>${refId}</span></div>
+</div>
+` : ""}
 ${results.regulatory_context ? `
 <!-- REGULATORY CONTEXT -->
 <div class="page-section">
@@ -481,6 +523,22 @@ ${results.regulatory_context ? `
   ${systemRows}
   <div class="page-footer"><span>VIGIL AI — ${escapeHtml(companyInfo.name)}</span><span>${refId}</span></div>
 </div>
+
+${(results.cross_system_risks||[]).length > 0 ? `
+<!-- CROSS-SYSTEM RISK ANALYSIS -->
+<div class="page-section">
+  <div class="section-label" style="color:#d97706;">Risk Analysis</div>
+  <h2 class="section-title" style="border-bottom-color:#d97706;">Cross-System Risk Analysis</h2>
+  <p style="font-size:12px;color:#475569;margin-bottom:16px;line-height:1.6;">Risks identified across multiple AI systems that may compound or create interdependencies.</p>
+  ${results.cross_system_risks.map((risk,i) => `
+    <div style="display:flex;gap:12px;margin-bottom:12px;padding:12px 16px;border-radius:8px;background:${i%2===0?"#fffbeb":"#fff"};border:1px solid #fde68a;page-break-inside:avoid;">
+      <div style="width:22px;height:22px;border-radius:50%;background:#d97706;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i+1}</div>
+      <div style="font-size:12px;color:#92400e;line-height:1.6;padding-top:2px;">${escapeHtml(risk)}</div>
+    </div>
+  `).join("")}
+  <div class="page-footer"><span>VIGIL AI — ${escapeHtml(companyInfo.name)}</span><span>${refId}</span></div>
+</div>
+` : ""}
 
 ${deepDiveSections}
 
@@ -1400,6 +1458,45 @@ function VigilAI() {
                   <div><div style={{fontSize:"10px",fontWeight:700,color:"#94A3B8",textTransform:"uppercase",marginBottom:"5px"}}>Key Obligations</div>{(sys.key_obligations||[]).map((o,j)=><div key={j} style={{fontSize:"11px",color:"#CBD5E1",marginBottom:"3px"}}>• {o}</div>)}</div>
                   <div><div style={{fontSize:"10px",fontWeight:700,color:"#94A3B8",textTransform:"uppercase",marginBottom:"5px"}}>Priority Actions</div>{(sys.priority_actions||[]).map((a,j)=><div key={j} style={{fontSize:"11px",color:"#CBD5E1",marginBottom:"3px"}}>→ {a}</div>)}</div>
                 </div>
+                {/* ── Annex III Category ── */}
+                {sys.annex_iii_category && (
+                  <div style={{marginTop:"10px",padding:"8px 14px",borderRadius:"8px",background:"rgba(37,99,235,0.08)",border:"1px solid rgba(37,99,235,0.2)"}}>
+                    <span style={{fontSize:"11px",fontWeight:600,color:"#60A5FA"}}>Annex III Category: </span>
+                    <span style={{fontSize:"11px",color:"#93C5FD"}}>{sys.annex_iii_category}</span>
+                  </div>
+                )}
+                {/* ── Compliance Gaps Table ── */}
+                {sys.compliance_gaps?.length > 0 && typeof sys.compliance_gaps[0] === "object" && (
+                  <div style={{marginTop:"10px"}}>
+                    <div style={{fontSize:"10px",fontWeight:700,color:"#94A3B8",textTransform:"uppercase",marginBottom:"6px"}}>Compliance Gaps</div>
+                    <div style={{border:"1px solid #1E293B",borderRadius:"8px",overflow:"hidden"}}>
+                      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 80px",background:"#111827",padding:"6px 10px",gap:"8px"}}>
+                        <span style={{fontSize:"10px",fontWeight:600,color:"#64748B",textTransform:"uppercase"}}>Gap</span>
+                        <span style={{fontSize:"10px",fontWeight:600,color:"#64748B",textTransform:"uppercase"}}>Requirement</span>
+                        <span style={{fontSize:"10px",fontWeight:600,color:"#64748B",textTransform:"uppercase"}}>Effort</span>
+                      </div>
+                      {sys.compliance_gaps.map((g,j)=>(
+                        <div key={j} style={{display:"grid",gridTemplateColumns:"1fr 1fr 80px",padding:"6px 10px",gap:"8px",borderTop:"1px solid #111827",background:j%2===0?"#0D1424":"#0B1222"}}>
+                          <span style={{fontSize:"11px",color:"#E2E8F0"}}>{g.gap}</span>
+                          <span style={{fontSize:"11px",color:"#94A3B8"}}>{g.requirement}</span>
+                          <span style={{fontSize:"10px",fontWeight:600,color:g.effort==="High"?"#EF4444":g.effort==="Medium"?"#F59E0B":"#10B981"}}>{g.effort}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {/* ── Cost Breakdown ── */}
+                {sys.cost_breakdown?.total && sys.cost_breakdown.total !== "Contact for estimate" && (
+                  <div style={{marginTop:"10px",padding:"10px 14px",borderRadius:"8px",background:"rgba(245,158,11,0.06)",border:"1px solid rgba(245,158,11,0.15)"}}>
+                    <div style={{fontSize:"10px",fontWeight:700,color:"#F59E0B",textTransform:"uppercase",marginBottom:"6px"}}>Estimated Compliance Cost</div>
+                    <div style={{display:"flex",gap:"12px",flexWrap:"wrap",fontSize:"11px"}}>
+                      {sys.cost_breakdown.documentation && <span style={{color:"#94A3B8"}}>Documentation: <strong style={{color:"#E2E8F0"}}>{sys.cost_breakdown.documentation}</strong></span>}
+                      {sys.cost_breakdown.technical_measures && <span style={{color:"#94A3B8"}}>Technical: <strong style={{color:"#E2E8F0"}}>{sys.cost_breakdown.technical_measures}</strong></span>}
+                      {sys.cost_breakdown.conformity_assessment && <span style={{color:"#94A3B8"}}>Conformity: <strong style={{color:"#E2E8F0"}}>{sys.cost_breakdown.conformity_assessment}</strong></span>}
+                      <span style={{color:"#F59E0B",fontWeight:700}}>Total: {sys.cost_breakdown.total}</span>
+                    </div>
+                  </div>
+                )}
                 {(sys.risk_tier === "HIGH" || sys.risk_tier === "UNACCEPTABLE") && !hasDD && (
                   <div style={{ marginTop: "12px" }}>
                     <Button onClick={() => { if (!hasPaid) { requirePayment("deep_dive"); } else { startDeepDive(sys); } }} variant="accent" style={{ fontSize: "12px", padding: "10px 16px" }}>
@@ -1411,6 +1508,44 @@ function VigilAI() {
                 )}
               </div>}
             </div>);})}
+
+          {/* ── Cross-System Risks ── */}
+          {results.cross_system_risks?.length > 0 && (
+            <div style={{background:"rgba(217,119,6,0.06)",border:"1px solid rgba(217,119,6,0.2)",borderRadius:"10px",padding:"18px",marginTop:"16px",marginBottom:"8px"}}>
+              <div style={{fontSize:"10px",color:"#D97706",marginBottom:"10px",textTransform:"uppercase",fontWeight:700,letterSpacing:"0.05em"}}>Cross-System Risks</div>
+              {results.cross_system_risks.map((risk,i)=>(
+                <div key={i} style={{display:"flex",gap:"10px",marginBottom:"8px",alignItems:"flex-start"}}>
+                  <span style={{width:"6px",height:"6px",borderRadius:"50%",background:"#D97706",flexShrink:0,marginTop:"6px"}}/>
+                  <span style={{fontSize:"12px",color:"#FBBF24",lineHeight:1.5}}>{risk}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* ── Compliance Roadmap ── */}
+          {results.compliance_roadmap && (Object.values(results.compliance_roadmap).some(arr => arr?.length > 0)) && (
+            <div style={{background:"#0D1424",border:"1px solid #1E293B",borderRadius:"10px",padding:"18px",marginTop:"8px",marginBottom:"8px"}}>
+              <div style={{fontSize:"10px",color:"#06B6D4",marginBottom:"12px",textTransform:"uppercase",fontWeight:700,letterSpacing:"0.05em"}}>Compliance Roadmap</div>
+              <div className="risk-dist-row">
+                {[
+                  {key:"immediate_actions",label:"Immediate (0-30 days)",color:"#EF4444"},
+                  {key:"short_term",label:"Short-term (1-3 mo)",color:"#F59E0B"},
+                  {key:"medium_term",label:"Medium-term (3-6 mo)",color:"#06B6D4"},
+                  {key:"pre_deadline",label:"Pre-deadline",color:"#8B5CF6"},
+                ].map(phase=>(
+                  <div key={phase.key} style={{padding:"10px",borderRadius:"8px",background:"rgba(255,255,255,0.02)",border:`1px solid ${phase.color}20`}}>
+                    <div style={{fontSize:"10px",fontWeight:700,color:phase.color,marginBottom:"8px",textTransform:"uppercase"}}>{phase.label}</div>
+                    {(results.compliance_roadmap[phase.key]||[]).map((item,j)=>(
+                      <div key={j} style={{fontSize:"11px",color:"#CBD5E1",marginBottom:"4px",paddingLeft:"8px",borderLeft:`2px solid ${phase.color}40`}}>{item}</div>
+                    ))}
+                    {(!results.compliance_roadmap[phase.key] || results.compliance_roadmap[phase.key].length === 0) && (
+                      <div style={{fontSize:"11px",color:"#475569",fontStyle:"italic"}}>No items</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div style={{background:"linear-gradient(135deg,#0D1424,#111B2E)",border:"1px solid #6366F120",borderRadius:"10px",padding:"18px",marginTop:"16px",marginBottom:"16px"}}>
             <div style={{fontSize:"10px",color:"#06B6D4",marginBottom:"10px",textTransform:"uppercase",fontWeight:600}}>Next Steps</div>
@@ -1525,6 +1660,14 @@ function VigilAI() {
                 </div>
               </div>
 
+              {/* ── Executive Summary ── */}
+              {dd.executive_summary && (
+                <div style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "16px 20px", marginBottom: "16px" }}>
+                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#8B5CF6", textTransform: "uppercase", marginBottom: "8px" }}>Executive Summary</div>
+                  <p style={{ fontSize: "12px", color: "#CBD5E1", lineHeight: 1.7, margin: 0 }}>{dd.executive_summary}</p>
+                </div>
+              )}
+
               <div className="dd-score-grid" style={{ marginBottom: "20px" }}>
                 <div style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "16px", textAlign: "center" }}>
                   <div style={{ fontSize: "10px", color: "#64748B", marginBottom: "4px", textTransform: "uppercase" }}>Doc Score</div>
@@ -1544,15 +1687,50 @@ function VigilAI() {
                 </div>
               </div>
 
+              {/* ── Regulatory Risk Score Breakdown ── */}
+              {dd.regulatory_risk_score?.breakdown && (
+                <div style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "16px 20px", marginBottom: "16px" }}>
+                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#8B5CF6", textTransform: "uppercase", marginBottom: "4px" }}>
+                    Regulatory Risk Score: <span style={{ fontSize: "18px", color: "#E2E8F0" }}>{dd.regulatory_risk_score.score || 0}</span><span style={{ fontSize: "10px", color: "#64748B" }}>/100</span>
+                  </div>
+                  <div style={{ marginTop: "10px" }}>
+                    {["documentation","technical_measures","organizational_measures","data_governance"].map(dim => {
+                      const val = dd.regulatory_risk_score.breakdown[dim] || 0;
+                      const label = dim.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+                      const barColor = val >= 70 ? "#10B981" : val >= 40 ? "#F59E0B" : "#EF4444";
+                      return (
+                        <div key={dim} style={{ marginBottom: "8px" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", marginBottom: "3px" }}>
+                            <span style={{ color: "#94A3B8" }}>{label}</span>
+                            <span style={{ fontWeight: 600, color: barColor }}>{val}/100</span>
+                          </div>
+                          <div style={{ height: "6px", background: "#1E293B", borderRadius: "3px", overflow: "hidden" }}>
+                            <div style={{ height: "100%", width: `${val}%`, background: barColor, borderRadius: "3px", transition: "width 1s ease" }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div style={{ fontSize: "11px", color: "#8B5CF6", fontWeight: 600, textTransform: "uppercase", marginBottom: "10px", letterSpacing: "0.05em" }}>Annex IV Documentation Sections</div>
               {(dd.annex_iv_sections || []).map((sec, i) => (
                 <div key={i} className="fade-up" style={{ background: "#0D1424", border: "1px solid #1E293B", borderRadius: "10px", padding: "clamp(12px,2vw,16px) clamp(14px,3vw,20px)", marginBottom: "10px", animationDelay: `${i * 0.06}s` }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", flexWrap: "wrap", gap: "6px" }}>
-                    <div style={{ fontSize: "13px", fontWeight: 600, color: "#E2E8F0" }}>§{sec.section_number} {sec.title}</div>
+                    <div style={{ fontSize: "13px", fontWeight: 600, color: "#E2E8F0" }}>§{sec.section_number} {sec.title}{sec.completeness_pct !== undefined ? <span style={{ fontSize: "10px", color: "#64748B", fontWeight: 400, marginLeft: "8px" }}>({sec.completeness_pct}%)</span> : null}</div>
                     <span style={{ fontSize: "10px", padding: "3px 10px", borderRadius: "10px", fontWeight: 600, background: sec.status_color === "green" ? "#10B98120" : sec.status_color === "amber" ? "#F59E0B20" : "#EF444420", color: sec.status_color === "green" ? "#10B981" : sec.status_color === "amber" ? "#F59E0B" : "#EF4444" }}>
                       {sec.status}
                     </span>
                   </div>
+                  {/* Completeness bar */}
+                  {sec.completeness_pct !== undefined && (
+                    <div style={{ marginBottom: "8px" }}>
+                      <div style={{ height: "4px", background: "#1E293B", borderRadius: "2px", overflow: "hidden" }}>
+                        <div style={{ height: "100%", width: `${sec.completeness_pct}%`, background: sec.completeness_pct >= 70 ? "#10B981" : sec.completeness_pct >= 40 ? "#F59E0B" : "#EF4444", borderRadius: "2px", transition: "width 1s ease" }} />
+                      </div>
+                    </div>
+                  )}
                   <p style={{ fontSize: "12px", color: "#94A3B8", lineHeight: 1.5, margin: "0 0 10px" }}>{sec.content_summary}</p>
                   {sec.template_text && (
                     <div style={{ background: "#0B1222", borderLeft: "3px solid #6366F1", padding: "12px 16px", borderRadius: "0 6px 6px 0", marginBottom: "10px" }}>
@@ -1562,12 +1740,54 @@ function VigilAI() {
                   )}
                   {sec.gaps?.length > 0 && (
                     <div style={{ fontSize: "11px", color: "#EF4444", marginTop: "6px" }}>
-                      ⚠ Gaps: {sec.gaps.join(" • ")}
+                      Gaps: {sec.gaps.join(" | ")}
                     </div>
                   )}
-                  {sec.recommended_evidence?.length > 0 && (
+                  {sec.conformity_notes && (
+                    <div style={{ fontSize: "11px", color: "#8B5CF6", marginTop: "4px" }}>
+                      Conformity notes: {sec.conformity_notes}
+                    </div>
+                  )}
+                  {/* Action Items table */}
+                  {sec.action_items?.length > 0 && (
+                    <div style={{ marginTop: "8px" }}>
+                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#94A3B8", textTransform: "uppercase", marginBottom: "4px" }}>Action Items</div>
+                      <div style={{ border: "1px solid #1E293B", borderRadius: "6px", overflow: "hidden" }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 100px 80px 60px", background: "#111827", padding: "4px 8px", gap: "6px" }}>
+                          <span style={{ fontSize: "9px", fontWeight: 600, color: "#64748B", textTransform: "uppercase" }}>Task</span>
+                          <span style={{ fontSize: "9px", fontWeight: 600, color: "#64748B", textTransform: "uppercase" }}>Responsible</span>
+                          <span style={{ fontSize: "9px", fontWeight: 600, color: "#64748B", textTransform: "uppercase" }}>Deadline</span>
+                          <span style={{ fontSize: "9px", fontWeight: 600, color: "#64748B", textTransform: "uppercase" }}>Effort</span>
+                        </div>
+                        {sec.action_items.map((ai, aii) => (
+                          <div key={aii} style={{ display: "grid", gridTemplateColumns: "1fr 100px 80px 60px", padding: "4px 8px", gap: "6px", borderTop: "1px solid #111827", background: aii % 2 === 0 ? "#0D1424" : "#0B1222" }}>
+                            <span style={{ fontSize: "10px", color: "#CBD5E1" }}>{ai.task}</span>
+                            <span style={{ fontSize: "10px", color: "#94A3B8" }}>{ai.responsible}</span>
+                            <span style={{ fontSize: "10px", color: "#94A3B8" }}>{ai.deadline}</span>
+                            <span style={{ fontSize: "10px", fontWeight: 600, color: ai.effort === "High" ? "#EF4444" : ai.effort === "Medium" ? "#F59E0B" : "#10B981" }}>{ai.effort}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {/* Evidence Checklist */}
+                  {sec.evidence_checklist?.length > 0 && (
+                    <div style={{ marginTop: "6px" }}>
+                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#94A3B8", textTransform: "uppercase", marginBottom: "4px" }}>Evidence Checklist</div>
+                      {sec.evidence_checklist.map((ec, eci) => (
+                        <div key={eci} style={{ fontSize: "10px", marginBottom: "2px", display: "flex", gap: "6px", alignItems: "center" }}>
+                          <span style={{ color: ec.status === "Available" || ec.status === "Complete" ? "#10B981" : ec.status === "Partial" ? "#F59E0B" : "#EF4444", fontWeight: 600, flexShrink: 0 }}>
+                            [{ec.status === "Available" || ec.status === "Complete" ? "DONE" : ec.status === "Partial" ? "WIP" : "TODO"}]
+                          </span>
+                          <span style={{ color: "#CBD5E1" }}>{ec.document}</span>
+                          <span style={{ color: "#64748B" }}>({ec.criticality})</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {sec.recommended_evidence?.length > 0 && !sec.evidence_checklist?.length && (
                     <div style={{ fontSize: "11px", color: "#64748B", marginTop: "4px" }}>
-                      📎 Evidence needed: {sec.recommended_evidence.join(", ")}
+                      Evidence needed: {sec.recommended_evidence.join(", ")}
                     </div>
                   )}
                 </div>
