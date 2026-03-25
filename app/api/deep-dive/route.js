@@ -101,8 +101,8 @@ The 8 sections: 1.General description (Art.11,Annex IV§1) 2.Development process
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-3-5-sonnet-20241022",
-        max_tokens: 6000,
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 5000,
         temperature: 0,
         messages: [{ role: "user", content: prompt }],
       }),
