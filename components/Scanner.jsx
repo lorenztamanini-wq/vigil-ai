@@ -245,7 +245,7 @@ async function classifyWithAI(systems, companyInfo) {
 }
 
 async function generateDeepDive(system, answers, companyInfo) {
-  const r = await fetch("/api/deep-dive", {
+  const r = await fetchWithTimeout("/api/deep-dive", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -261,7 +261,7 @@ async function generateDeepDive(system, answers, companyInfo) {
         size: companyInfo.size,
       },
     }),
-  });
+  }, 120000); // 2 minute client timeout
 
   if (!r.ok) {
     const errBody = await r.json().catch(() => ({}));
@@ -270,20 +270,7 @@ async function generateDeepDive(system, answers, companyInfo) {
     throw err;
   }
 
-  // Handle streamed response — server sends heartbeat spaces then __VIGIL_RESULT__JSON
-  const text = await r.text();
-  const marker = "__VIGIL_RESULT__";
-  const idx = text.indexOf(marker);
-
-  let result;
-  if (idx !== -1) {
-    const jsonStr = text.slice(idx + marker.length);
-    result = JSON.parse(jsonStr);
-  } else {
-    // Fallback: try parsing the whole text as JSON (non-streamed response)
-    const cleaned = text.trim();
-    result = JSON.parse(cleaned);
-  }
+  const result = await r.json();
 
   // Check if the result is an error object
   if (result.error) {
