@@ -168,7 +168,7 @@ async function loadPaddle() {
 }
 
 // ─── HELPERS ───
-const API_TIMEOUT_MS = 60000;
+const API_TIMEOUT_MS = 120000;
 
 function fetchWithTimeout(url, options, timeoutMs = API_TIMEOUT_MS) {
   const controller = new AbortController();
