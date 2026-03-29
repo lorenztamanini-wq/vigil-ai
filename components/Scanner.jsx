@@ -160,10 +160,17 @@ let paddleInstance = null;
 
 async function loadPaddle() {
   if (paddleInstance) return paddleInstance;
-  paddleInstance = await initializePaddle({
-    environment: PADDLE_ENV === "production" ? "production" : "sandbox",
-    token: PADDLE_CLIENT_TOKEN,
-  });
+  console.log("[paddle] Initializing...", { env: PADDLE_ENV, tokenPrefix: PADDLE_CLIENT_TOKEN?.slice(0, 10) });
+  try {
+    paddleInstance = await initializePaddle({
+      environment: PADDLE_ENV === "production" ? "production" : "sandbox",
+      token: PADDLE_CLIENT_TOKEN,
+    });
+    console.log("[paddle] Initialized:", !!paddleInstance, paddleInstance);
+  } catch (e) {
+    console.error("[paddle] Init failed:", e);
+    throw e;
+  }
   return paddleInstance;
 }
 
@@ -953,6 +960,7 @@ function VigilAI() {
       return;
     }
     setCheckoutLoading(true);
+    setShowPaywall(false); // Hide modal so Paddle overlay is visible
     checkoutInProgressRef.current = true;
     // Save scan state to sessionStorage in case Paddle redirects or opens new tab
     try {
@@ -979,10 +987,27 @@ function VigilAI() {
     }
 
     Analytics.track("paywall_checkout_clicked", { feature });
+
+    // Safety timeout: if Paddle hangs for any reason, reset after 12s
+    const safetyTimeout = setTimeout(() => {
+      if (checkoutInProgressRef.current) {
+        if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
+        checkoutInProgressRef.current = false;
+        setCheckoutLoading(false);
+        setShowPaywall(true);
+        setError("Checkout could not be opened. Please try again or contact support.");
+        Analytics.track("checkout_error", { error: "safety_timeout" });
+      }
+    }, 12000);
+
     try {
+      console.log("[paddle] Loading paddle instance...");
       const paddle = await loadPaddle();
+      clearTimeout(safetyTimeout);
+      console.log("[paddle] Got instance, opening checkout...", { priceId: PADDLE_PRICE_ID });
       paddleInstanceRef.current = paddle;
       const userEmail = user?.emailAddresses?.[0]?.emailAddress;
+      console.log("[paddle] Customer email:", userEmail || "(none - not logged in)");
       paddle.Checkout.open({
         items: [{ priceId: PADDLE_PRICE_ID, quantity: 1 }],
         customer: userEmail ? { email: userEmail } : undefined,
@@ -1002,16 +1027,19 @@ function VigilAI() {
             if (paymentPollRef.current && !hasPaid) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
             setCheckoutLoading(false);
             checkoutInProgressRef.current = false;
+            if (!hasPaid) setShowPaywall(true); // Reopen modal if they didn't pay
           }
         },
       });
     } catch (e) {
+      clearTimeout(safetyTimeout);
       if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
       console.error("Checkout error:", e);
       setError("Could not open checkout. Please try again.");
       checkoutInProgressRef.current = false;
+      setCheckoutLoading(false);
+      setShowPaywall(true);
       Analytics.track("checkout_error", { error: e?.message });
-      checkoutTimeoutRef.current = setTimeout(() => setCheckoutLoading(false), 3000);
     }
   };
 
