@@ -1017,12 +1017,13 @@ function VigilAI() {
           locale: "en",
         },
         eventCallback: (event) => {
+          console.log("[paddle] Event:", event.name, event);
           if (event.name === "checkout.completed") {
             // Stop polling — callback worked
             if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
             handlePaddleSuccess.current();
           }
-          if (event.name === "checkout.closed") {
+          if (event.name === "checkout.closed" || event.name === "checkout.close") {
             // Stop polling if checkout was closed without paying
             if (paymentPollRef.current && !hasPaid) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
             setCheckoutLoading(false);
