@@ -684,7 +684,7 @@ function PaywallModal({ feature, onCheckout, onClose, checkoutLoading }) {
     : feature === "systems" ? "The free Discovery scan covers up to 3 systems. Upgrade to assess your full AI portfolio."
     : "Download a professional PDF report to share with your board, DPO, or legal team.";
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, backdropFilter: "blur(6px)", padding: "16px" }} onKeyDown={e => e.key === "Escape" && onClose()}>
+    <div style={{ position: "fixed", inset: 0, background: checkoutLoading ? "transparent" : "rgba(0,0,0,0.75)", display: checkoutLoading ? "none" : "flex", alignItems: "center", justifyContent: "center", zIndex: checkoutLoading ? 1 : 9999, backdropFilter: checkoutLoading ? "none" : "blur(6px)", padding: "16px", pointerEvents: checkoutLoading ? "none" : "auto" }} onKeyDown={e => e.key === "Escape" && onClose()}>
       <div role="dialog" aria-modal="true" aria-labelledby="paywall-title" tabIndex={-1} ref={el => el && el.focus()} className="fade-up" style={{ background: "#0D1424", border: "1px solid #6366F130", borderRadius: "16px", padding: "clamp(24px,4vw,36px)", width: "480px", maxWidth: "100%", boxShadow: "0 20px 60px rgba(0,0,0,0.6)", position: "relative", overflow: "hidden", outline: "none" }}>
         {/* Accent line */}
         <div style={{ position: "absolute", top: 0, left: "15%", right: "15%", height: "2px", background: "linear-gradient(90deg, transparent, #6366F1, #06B6D4, transparent)" }} />
