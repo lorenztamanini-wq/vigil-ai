@@ -157,6 +157,8 @@ const PADDLE_PRICE_ID = process.env.NEXT_PUBLIC_PADDLE_PRICE_ID || "";
 const PADDLE_ENV = process.env.NEXT_PUBLIC_PADDLE_ENV || "sandbox";
 
 let paddleInstance = null;
+// Global event handler — set by the React component, called by Paddle SDK
+let _paddleEventHandler = null;
 
 async function loadPaddle() {
   if (paddleInstance) return paddleInstance;
@@ -165,6 +167,10 @@ async function loadPaddle() {
     paddleInstance = await initializePaddle({
       environment: PADDLE_ENV === "production" ? "production" : "sandbox",
       token: PADDLE_CLIENT_TOKEN,
+      eventCallback: (event) => {
+        console.log("[paddle] Global event:", event.name || event.type || JSON.stringify(event).slice(0, 100));
+        if (_paddleEventHandler) _paddleEventHandler(event);
+      },
     });
     console.log("[paddle] Initialized:", !!paddleInstance, paddleInstance);
   } catch (e) {
@@ -1008,6 +1014,25 @@ function VigilAI() {
       paddleInstanceRef.current = paddle;
       const userEmail = user?.emailAddresses?.[0]?.emailAddress;
       console.log("[paddle] Customer email:", userEmail || "(none - not logged in)");
+
+      // Set global event handler BEFORE opening checkout
+      _paddleEventHandler = (event) => {
+        console.log("[paddle] Event received:", event.name || event.type, JSON.stringify(event).slice(0, 300));
+        const name = event.name || event.type || "";
+        if (name === "checkout.completed" || name === "checkout.payment.complete" || name === "transaction.completed") {
+          console.log("[paddle] PAYMENT COMPLETED — unlocking features");
+          if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
+          handlePaddleSuccess.current();
+        }
+        if (name === "checkout.closed" || name === "checkout.close" || name === "checkout.dismissed") {
+          console.log("[paddle] Checkout closed/dismissed");
+          if (paymentPollRef.current && !hasPaid) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
+          setCheckoutLoading(false);
+          checkoutInProgressRef.current = false;
+          if (!hasPaid) setShowPaywall(true);
+        }
+      };
+
       paddle.Checkout.open({
         items: [{ priceId: PADDLE_PRICE_ID, quantity: 1 }],
         customer: userEmail ? { email: userEmail } : undefined,
@@ -1015,23 +1040,6 @@ function VigilAI() {
           displayMode: "overlay",
           theme: "dark",
           locale: "en",
-        },
-        eventCallback: (event) => {
-          console.log("[paddle] Event received:", event.name, JSON.stringify(event).slice(0, 200));
-          if (event.name === "checkout.completed" || event.name === "checkout.payment.complete") {
-            console.log("[paddle] PAYMENT COMPLETED — unlocking features");
-            // Stop polling — callback worked
-            if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
-            handlePaddleSuccess.current();
-          }
-          if (event.name === "checkout.closed" || event.name === "checkout.close" || event.name === "checkout.dismissed") {
-            console.log("[paddle] Checkout closed/dismissed");
-            // Stop polling if checkout was closed without paying
-            if (paymentPollRef.current && !hasPaid) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
-            setCheckoutLoading(false);
-            checkoutInProgressRef.current = false;
-            if (!hasPaid) setShowPaywall(true); // Reopen modal if they didn't pay
-          }
         },
       });
     } catch (e) {
