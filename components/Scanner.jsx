@@ -680,6 +680,48 @@ function SaveResultsPrompt({ saved, isLoggedIn }) {
   );
 }
 
+// ─── LOGIN PROMPT MODAL ───
+function LoginPromptModal({ action, onClose }) {
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, backdropFilter: "blur(6px)", padding: "16px" }} onKeyDown={e => e.key === "Escape" && onClose()}>
+      <div role="dialog" aria-modal="true" tabIndex={-1} ref={el => el && el.focus()} className="fade-up" style={{ background: "#0D1424", border: "1px solid #6366F130", borderRadius: "16px", padding: "clamp(24px,4vw,36px)", width: "480px", maxWidth: "100%", boxShadow: "0 20px 60px rgba(0,0,0,0.6)", position: "relative", overflow: "hidden", outline: "none" }}>
+        <div style={{ position: "absolute", top: 0, left: "15%", right: "15%", height: "2px", background: "linear-gradient(90deg, transparent, #6366F1, #06B6D4, transparent)" }} />
+
+        <div style={{ textAlign: "center", marginBottom: "20px" }}>
+          <div style={{ fontSize: "36px", marginBottom: "10px" }}>🔐</div>
+          <h3 id="login-prompt-title" style={{ fontSize: "20px", fontWeight: 700, color: "#E2E8F0", fontFamily: "'Instrument Serif', serif", marginBottom: "8px" }}>
+            Sign in to continue
+          </h3>
+          <p style={{ fontSize: "13px", color: "#94A3B8", lineHeight: 1.6 }}>
+            {action === "deep_dive"
+              ? "The Annex IV Deep Dive generates detailed compliance documentation. Sign in to ensure your results are saved and you don't lose any progress."
+              : "Sign in to ensure your scan results and report are saved securely."}
+          </p>
+        </div>
+
+        <div style={{ background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.15)", borderRadius: "10px", padding: "12px 16px", marginBottom: "20px" }}>
+          <div style={{ fontSize: "12px", color: "#FBBF24", fontWeight: 600, marginBottom: "4px" }}>⚠️ Without an account</div>
+          <div style={{ fontSize: "12px", color: "#94A3B8", lineHeight: 1.5 }}>
+            Your scan results are only saved in this browser session. If you close the tab or refresh, you may need to redo your scan. Signing in saves everything to your dashboard.
+          </div>
+        </div>
+
+        <SignInButton mode="modal">
+          <button style={{ width: "100%", padding: "14px", fontSize: "15px", fontWeight: 700, borderRadius: "10px", border: "none", cursor: "pointer", background: "linear-gradient(135deg, #06B6D4, #6366F1)", color: "#fff", fontFamily: "'DM Sans', sans-serif", marginBottom: "10px" }}>
+            Sign in to continue →
+          </button>
+        </SignInButton>
+
+        <button onClick={onClose} style={{ width: "100%", padding: "10px", fontSize: "13px", fontWeight: 500, borderRadius: "8px", border: "1px solid rgba(255,255,255,0.06)", cursor: "pointer", background: "transparent", color: "#64748B", fontFamily: "'DM Sans', sans-serif" }}>
+          Continue without signing in
+        </button>
+
+        <button onClick={onClose} aria-label="Close" style={{ position: "absolute", top: "12px", right: "12px", background: "none", border: "none", color: "#475569", cursor: "pointer", fontSize: "18px", lineHeight: 1 }}>✕</button>
+      </div>
+    </div>
+  );
+}
+
 // ─── PAYWALL MODAL ───
 function PaywallModal({ feature, onCheckout, onClose, checkoutLoading }) {
   const icon = feature === "deep_dive" ? "🔬" : feature === "systems" ? "🔓" : "📄";
@@ -797,6 +839,8 @@ function VigilAI() {
   const [leadCaptured, setLeadCaptured] = useState(false);
   const [leadDismissed, setLeadDismissed] = useState(false);
   const [scanSaved, setScanSaved] = useState(false);
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
+  const [loginPromptAction, setLoginPromptAction] = useState(null); // "deep_dive" or "pdf"
   const [loadingMsgIndex, setLoadingMsgIndex] = useState(0);
   const containerRef = useRef(null);
   const paymentPollRef = useRef(null);
@@ -1398,6 +1442,8 @@ function VigilAI() {
 
       {showPaywall && <PaywallModal feature={paywallFeature} checkoutLoading={checkoutLoading} onCheckout={() => openCheckout(paywallFeature)} onClose={() => { setShowPaywall(false); Analytics.track("paywall_dismissed", { feature: paywallFeature }); }} />}
 
+      {showLoginPrompt && <LoginPromptModal action={loginPromptAction} onClose={() => { setShowLoginPrompt(false); if (loginPromptAction === "deep_dive") { setStep(5); Analytics.track("deep_dive_continued_without_login"); } }} />}
+
       {IS_DEV_UNLOCKED && (
         <div style={{
           background: "linear-gradient(135deg, #D97706, #F59E0B)",
@@ -1498,7 +1544,7 @@ function VigilAI() {
                 <div style={{ fontSize: "14px", fontWeight: 600, color: "#E2E8F0" }}>{hasPaid ? "🔬" : "🔒"} {highRiskSystems.length} high-risk system{highRiskSystems.length > 1 ? "s" : ""} — Deep Dive {hasPaid ? "available" : "(Assessment)"}</div>
                 <div style={{ fontSize: "12px", color: "#94A3B8", marginTop: "2px" }}>{hasPaid ? "Generate preliminary Annex IV compliance documentation" : "Unlock deep analysis with the Assessment report"}</div>
               </div>
-              <Button onClick={() => { if (!hasPaid) { requirePayment("deep_dive"); } else { setStep(5); Analytics.track("deep_dive_banner_click", { high_risk_count: highRiskSystems.length }); } }} variant="accent" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{hasPaid ? "Go to Deep Dive →" : "Unlock →"}</Button>
+              <Button onClick={() => { if (!hasPaid) { requirePayment("deep_dive"); } else if (!isLoggedIn) { setLoginPromptAction("deep_dive"); setShowLoginPrompt(true); } else { setStep(5); Analytics.track("deep_dive_banner_click", { high_risk_count: highRiskSystems.length }); } }} variant="accent" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{hasPaid ? "Go to Deep Dive →" : "Unlock →"}</Button>
             </div>
           )}
 
@@ -1509,7 +1555,7 @@ function VigilAI() {
               <Button onClick={()=>requirePayment("pdf")} style={{whiteSpace:"nowrap",flexShrink:0}}>Unlock Report →</Button></>
             ) : !canDownloadPDF ? (
               <><div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>🔬 Complete {pendingDeepDives.length} deep dive{pendingDeepDives.length > 1 ? "s" : ""} to unlock your full report</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"4px"}}>{pendingDeepDives.map(s=>s.name).join(", ")}</div></div>
-              <Button onClick={()=>{setStep(5);Analytics.track("deep_dive_banner_click",{pending_count:pendingDeepDives.length});}} variant="accent" style={{whiteSpace:"nowrap",flexShrink:0}}>Go to Deep Dives →</Button></>
+              <Button onClick={()=>{if(!isLoggedIn){setLoginPromptAction("deep_dive");setShowLoginPrompt(true);}else{setStep(5);Analytics.track("deep_dive_banner_click",{pending_count:pendingDeepDives.length});}}} variant="accent" style={{whiteSpace:"nowrap",flexShrink:0}}>Go to Deep Dives →</Button></>
             ) : (
               <><div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>{pdfReady ? "✅" : "📄"} {pdfReady ? "PDF report ready" : "Download PDF report"}{Object.keys(deepDiveResults).length > 0 ? " (includes deep dives)" : ""}</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"2px"}}>{pdfGenerating ? "Rendering your report — this takes a few seconds..." : pdfReady ? "Click to download again" : "For your board, DPO, or legal team"}</div></div>
               <Button onClick={()=>{if(pdfGenerating)return;openPDF(null);}} disabled={pdfGenerating} style={{whiteSpace:"nowrap",flexShrink:0}}>{pdfGenerating?<span style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Generating...</span>:"📥 Download PDF"}</Button></>
