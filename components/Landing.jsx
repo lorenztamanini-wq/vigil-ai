@@ -610,10 +610,6 @@ function VigilLandingInner() {
           <div style={{ display: "flex", justifyContent: "center", gap: "clamp(12px, 2.5vw, 20px)", fontSize: "13px", color: "#64748B", flexWrap: "wrap", marginBottom: "20px" }}>
             <span>✓ Free scan</span><span>✓ 5 minutes</span><span>✓ No account needed</span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", fontSize: "12px", color: "#475569" }}>
-            <AvatarStack count={5} />
-            <span>🔍 <strong style={{ color: "#64748B" }}>850+</strong> AI systems scanned so far</span>
-          </div>
         </Fade>
 
         <Fade delay={0.32}>
@@ -781,7 +777,7 @@ function VigilLandingInner() {
               "I built Vigil because mid-market companies shouldn't need a €50K consultancy retainer just to understand whether their AI systems comply with the EU AI Act."
             </p>
             <div style={{ marginTop: "16px", fontSize: "14px", color: "#64748B" }}>
-              — Massimo Tamanini, Founder
+              — The Founder
             </div>
           </Fade>
         </div>

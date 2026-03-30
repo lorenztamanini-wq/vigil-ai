@@ -102,10 +102,10 @@ export default function PrivacyPolicy() {
 
           <Section id="who" title="1. Who We Are">
             <P><Strong>Data Controller:</Strong> Vigil AI<br />
-            Address: [REGISTERED ADDRESS]<br />
-            [MEMBER STATE], European Union<br />
-            Email: privacy@vigilaiact.com</P>
-            <P>If you have questions about how we process your data, contact us at privacy@vigilaiact.com.</P>
+            Address: 24 A Riva Paradiso, Paradiso, 6900<br />
+            Switzerland<br />
+            Email: vigilaiact@gmail.com</P>
+            <P>If you have questions about how we process your data, contact us at vigilaiact@gmail.com.</P>
           </Section>
 
           <Section id="collect" title="2. What We Collect">
@@ -187,7 +187,7 @@ export default function PrivacyPolicy() {
               <li><Strong>Object</Strong> to processing (Art. 21)</li>
               <li><Strong>Withdraw consent</Strong> at any time (Art. 7(3))</li>
             </ul>
-            <P>To exercise any of these rights, email us at <a href="mailto:privacy@vigilaiact.com" style={{ color: "#06B6D4" }}>privacy@vigilaiact.com</a>. We will respond within 30 days.</P>
+            <P>To exercise any of these rights, email us at <a href="mailto:vigilaiact@gmail.com" style={{ color: "#06B6D4" }}>vigilaiact@gmail.com</a>. We will respond within 30 days.</P>
             <P>You also have the right to lodge a complaint with your national data protection supervisory authority.</P>
           </Section>
 
@@ -217,7 +217,7 @@ export default function PrivacyPolicy() {
           <Section id="contact" title="12. Contact Us">
             <P>For any questions about this Privacy Policy or your personal data:</P>
             <P>
-              Email: <a href="mailto:privacy@vigilaiact.com" style={{ color: "#06B6D4" }}>privacy@vigilaiact.com</a><br />
+              Email: <a href="mailto:vigilaiact@gmail.com" style={{ color: "#06B6D4" }}>vigilaiact@gmail.com</a><br />
               Subject line: "Privacy Inquiry"
             </P>
           </Section>

@@ -114,7 +114,7 @@ export default function RefundPolicy() {
           <Section id="how-to-request" title="3. How to Request a Refund">
             <P>To request a refund, please email us at:</P>
             <P style={{ padding: "14px 18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
-              <a href="mailto:support@vigilaiact.com" style={{ color: "#06B6D4" }}>support@vigilaiact.com</a><br />
+              <a href="mailto:vigilaiact@gmail.com" style={{ color: "#06B6D4" }}>vigilaiact@gmail.com</a><br />
               <span style={{ fontSize: "13px", color: "#64748B" }}>Subject line: "Refund Request — [Your Order Reference]"</span>
             </P>
             <P>Please include:</P>
@@ -151,7 +151,7 @@ export default function RefundPolicy() {
           <Section id="contact" title="7. Contact Us">
             <P>For any questions about this Refund Policy or to request a refund:</P>
             <P>
-              Email: <a href="mailto:support@vigilaiact.com" style={{ color: "#06B6D4" }}>support@vigilaiact.com</a><br />
+              Email: <a href="mailto:vigilaiact@gmail.com" style={{ color: "#06B6D4" }}>vigilaiact@gmail.com</a><br />
               Subject line: "Refund Request" or "Refund Policy Inquiry"
             </P>
             <P>We are committed to resolving any issues promptly and fairly.</P>

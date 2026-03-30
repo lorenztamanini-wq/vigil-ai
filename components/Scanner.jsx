@@ -785,6 +785,7 @@ function VigilAI() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const checkoutTimeoutRef = useRef(null);
   const [pdfTrigger, setPdfTrigger] = useState(false);
+  const [pdfReady, setPdfReady] = useState(false);
   // ── CHANGE v7: Lead capture for free users ──
   const [leadCaptured, setLeadCaptured] = useState(false);
   const [leadDismissed, setLeadDismissed] = useState(false);
@@ -1235,6 +1236,7 @@ function VigilAI() {
             document.body.appendChild(a); a.click(); document.body.removeChild(a);
             setTimeout(() => URL.revokeObjectURL(url), 5000);
             Analytics.track("pdf_download_success", { method: "server", file_ref: refId });
+            setPdfReady(true);
             return;
           }
           // Server returned fallback signal — continue to print-to-PDF
@@ -1253,6 +1255,7 @@ function VigilAI() {
           setTimeout(() => { win.print(); }, 1500);
         });
         Analytics.track("pdf_download_success", { method: "print", file_ref: refId });
+        setPdfReady(true);
       } else {
         const a = document.createElement("a");
         a.href = url;
@@ -1456,7 +1459,7 @@ function VigilAI() {
                 <div style={{ fontSize: "14px", fontWeight: 600, color: "#E2E8F0" }}>{hasPaid ? "🔬" : "🔒"} {highRiskSystems.length} high-risk system{highRiskSystems.length > 1 ? "s" : ""} — Deep Dive {hasPaid ? "available" : "(Assessment)"}</div>
                 <div style={{ fontSize: "12px", color: "#94A3B8", marginTop: "2px" }}>{hasPaid ? "Generate preliminary Annex IV compliance documentation" : "Unlock deep analysis with the Assessment report"}</div>
               </div>
-              <Button onClick={() => { if (!hasPaid) { requirePayment("deep_dive"); } else { setStep(5); Analytics.track("deep_dive_banner_click", { high_risk_count: highRiskSystems.length }); } }} variant="accent" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{hasPaid ? "Start Deep Dive →" : "Unlock →"}</Button>
+              <Button onClick={() => { if (!hasPaid) { requirePayment("deep_dive"); } else { setStep(5); Analytics.track("deep_dive_banner_click", { high_risk_count: highRiskSystems.length }); } }} variant="accent" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{hasPaid ? "Go to Deep Dive →" : "Unlock →"}</Button>
             </div>
           )}
 
@@ -1467,10 +1470,10 @@ function VigilAI() {
               <Button onClick={()=>requirePayment("pdf")} style={{whiteSpace:"nowrap",flexShrink:0}}>Unlock Report →</Button></>
             ) : !canDownloadPDF ? (
               <><div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>🔬 Complete {pendingDeepDives.length} deep dive{pendingDeepDives.length > 1 ? "s" : ""} to unlock your full report</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"4px"}}>{pendingDeepDives.map(s=>s.name).join(", ")}</div></div>
-              <Button onClick={()=>{setStep(5);Analytics.track("deep_dive_banner_click",{pending_count:pendingDeepDives.length});}} variant="accent" style={{whiteSpace:"nowrap",flexShrink:0}}>Start Deep Dives →</Button></>
+              <Button onClick={()=>{setStep(5);Analytics.track("deep_dive_banner_click",{pending_count:pendingDeepDives.length});}} variant="accent" style={{whiteSpace:"nowrap",flexShrink:0}}>Go to Deep Dives →</Button></>
             ) : (
-              <><div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>📄 Download PDF report{Object.keys(deepDiveResults).length > 0 ? " (includes deep dives)" : ""}</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"2px"}}>{pdfGenerating ? "Rendering your report — this takes a few seconds..." : "For your board, DPO, or legal team"}</div></div>
-              <Button onClick={()=>{if(pdfGenerating)return;openPDF(null);}} disabled={pdfGenerating} style={{whiteSpace:"nowrap",flexShrink:0}}>{pdfGenerating?<span style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Generating...</span>:"Download PDF"}</Button></>
+              <><div><div style={{fontSize:"14px",fontWeight:600,color:"#E2E8F0"}}>{pdfReady ? "✅" : "📄"} {pdfReady ? "PDF report ready" : "Download PDF report"}{Object.keys(deepDiveResults).length > 0 ? " (includes deep dives)" : ""}</div><div style={{fontSize:"12px",color:"#64748B",marginTop:"2px"}}>{pdfGenerating ? "Rendering your report — this takes a few seconds..." : pdfReady ? "Click to download again" : "For your board, DPO, or legal team"}</div></div>
+              <Button onClick={()=>{if(pdfGenerating)return;openPDF(null);}} disabled={pdfGenerating} style={{whiteSpace:"nowrap",flexShrink:0}}>{pdfGenerating?<span style={{display:"flex",alignItems:"center",gap:"8px"}}><span style={{display:"inline-block",width:"14px",height:"14px",border:"2px solid #fff3",borderTopColor:"#fff",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Generating...</span>:"📥 Download PDF"}</Button></>
             )}
           </div>
 

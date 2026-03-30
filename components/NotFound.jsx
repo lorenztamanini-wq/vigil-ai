@@ -115,7 +115,7 @@ export default function NotFound() {
         {/* Help text */}
         <p style={{ fontSize: "12px", color: "#475569", marginTop: "40px", lineHeight: 1.5 }}>
           If you think this is a mistake,{" "}
-          <a href="mailto:support@vigilaiact.com" style={{ color: "#06B6D4", textDecoration: "none" }}>
+          <a href="mailto:vigilaiact@gmail.com" style={{ color: "#06B6D4", textDecoration: "none" }}>
             let us know
           </a>.
         </p>
