@@ -1016,20 +1016,25 @@ function VigilAI() {
       console.log("[paddle] Customer email:", userEmail || "(none - not logged in)");
 
       // Set global event handler BEFORE opening checkout
+      let paymentJustCompleted = false;
       _paddleEventHandler = (event) => {
         console.log("[paddle] Event received:", event.name || event.type, JSON.stringify(event).slice(0, 300));
         const name = event.name || event.type || "";
         if (name === "checkout.completed" || name === "checkout.payment.complete" || name === "transaction.completed") {
           console.log("[paddle] PAYMENT COMPLETED — unlocking features");
+          paymentJustCompleted = true;
           if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
           handlePaddleSuccess.current();
         }
         if (name === "checkout.closed" || name === "checkout.close" || name === "checkout.dismissed") {
-          console.log("[paddle] Checkout closed/dismissed");
-          if (paymentPollRef.current && !hasPaid) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
+          console.log("[paddle] Checkout closed/dismissed, paymentJustCompleted:", paymentJustCompleted);
           setCheckoutLoading(false);
           checkoutInProgressRef.current = false;
-          if (!hasPaid) setShowPaywall(true);
+          if (!paymentJustCompleted) {
+            // Only reopen paywall if they closed without paying
+            if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
+            setShowPaywall(true);
+          }
         }
       };
 
