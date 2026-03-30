@@ -1017,13 +1017,15 @@ function VigilAI() {
           locale: "en",
         },
         eventCallback: (event) => {
-          console.log("[paddle] Event:", event.name, event);
-          if (event.name === "checkout.completed") {
+          console.log("[paddle] Event received:", event.name, JSON.stringify(event).slice(0, 200));
+          if (event.name === "checkout.completed" || event.name === "checkout.payment.complete") {
+            console.log("[paddle] PAYMENT COMPLETED — unlocking features");
             // Stop polling — callback worked
             if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
             handlePaddleSuccess.current();
           }
-          if (event.name === "checkout.closed" || event.name === "checkout.close") {
+          if (event.name === "checkout.closed" || event.name === "checkout.close" || event.name === "checkout.dismissed") {
+            console.log("[paddle] Checkout closed/dismissed");
             // Stop polling if checkout was closed without paying
             if (paymentPollRef.current && !hasPaid) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
             setCheckoutLoading(false);
