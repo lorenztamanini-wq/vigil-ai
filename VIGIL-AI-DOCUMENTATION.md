@@ -1,6 +1,6 @@
 # VIGIL AI — Complete Technical Documentation
 
-> Last updated: 2026-03-20
+> Last updated: 2026-03-30
 > Purpose: Full reference for any developer or AI assistant continuing work on this project.
 
 ---
@@ -177,11 +177,14 @@ All environment variables with their purpose and where they're used:
 - **Price:** €199, one-time, EUR (inc. VAT)
 - **Price ID:** `pri_01km452vzttd86r5hcf3ptvszx`
 - **Checkout:** Overlay mode, dark theme, triggered from Scanner.jsx
-- **Approved domains:** `vigilaiact.com`, `www.vigilaiact.com`
+- **Approved domains:** `vigilaiact.com`, `www.vigilaiact.com` (preview URLs will NOT work)
 - **Default Payment Link:** `https://www.vigilaiact.com/scanner`
 - **Webhook URL:** `https://vigilaiact.com/api/webhook`
 - **Webhook event:** `transaction.completed`
 - **Integration:** Uses `@paddle/paddle-js` npm package (not CDN script)
+- **Event handling:** Global `eventCallback` registered at `initializePaddle()` level (not inline in `Checkout.open()`) for reliable event capture
+- **Payment verification:** Two-tier — `user:{clerkUserId}` (primary) + `purchase:{email}` (fallback with auto-linking)
+- **Stale closure fix:** Uses local `paymentJustCompleted` flag to prevent `checkout.closed` from reopening paywall after successful payment
 
 ### 5.3 Anthropic (Claude AI)
 - **API endpoint:** `https://api.anthropic.com/v1/messages`
@@ -189,7 +192,8 @@ All environment variables with their purpose and where they're used:
 - **Used for:**
   1. `/api/classify` — Risk classification of AI systems (max_tokens: 4000)
   2. `/api/deep-dive` — Annex IV compliance analysis (max_tokens: 4000)
-- **Timeout:** 55 seconds per request
+- **Client timeout:** 120 seconds (API_TIMEOUT_MS)
+- **Server timeout:** 60 seconds (Vercel Pro)
 - **Input sanitization:** All user inputs sanitized via `lib/sanitize.js` before prompt injection
 
 ### 5.4 Vercel KV (Upstash Redis)
@@ -215,9 +219,12 @@ All environment variables with their purpose and where they're used:
 
 ### 5.7 Vercel (Hosting)
 - **Project:** vigil-ai
+- **Plan:** Vercel Pro (upgraded 2026-03-29 for 60s function timeout)
 - **GitHub repo:** github.com/vigilaiact-dot/vigil-ai
 - **Auto-deploy:** Push to `main` triggers deployment
 - **Region:** fra1 (Frankfurt)
+- **Deployment Protection:** Preview deployments require Vercel Authentication (SSO). Production is public.
+- **Function timeout:** 60 seconds (configured in vercel.json for all API routes)
 - **Domains:**
   - `vigilaiact.com` (307 redirect → www.vigilaiact.com)
   - `www.vigilaiact.com` (primary, Production)
@@ -244,12 +251,16 @@ All environment variables with their purpose and where they're used:
 
 ### 6.2 Payment Flow
 1. User clicks "Unlock Full Report — €199" in scanner results
-2. `openCheckout()` in Scanner.jsx initializes Paddle via `@paddle/paddle-js`
-3. Paddle overlay opens (dark theme, email pre-filled from Clerk)
-4. User pays → Paddle sends `transaction.completed` webhook
-5. `/api/webhook` verifies HMAC signature, stores `hasPaid: true` in KV
-6. Client-side `checkout.completed` event callback unlocks features immediately
-7. On next page load, `/api/verify-purchase` confirms server-side
+2. Paywall modal hides (`display: none` while `checkoutLoading` is true)
+3. `openCheckout()` in Scanner.jsx initializes Paddle via `@paddle/paddle-js`
+4. Global event handler registered at SDK init level (not inline in `Checkout.open()`)
+5. Paddle overlay opens (dark theme, email pre-filled from Clerk if logged in)
+6. User pays → `checkout.completed` event fires → `handlePaddleSuccess()` unlocks UI immediately
+7. `checkout.closed` event fires after → skips reopening paywall (local `paymentJustCompleted` flag)
+8. Paddle sends `transaction.completed` webhook → `/api/webhook` verifies HMAC → stores in KV:
+   - `purchase:{email}` = "1" (always, 365-day TTL)
+   - `user:{clerkUserId}` = `{ hasPaid: true }` (if Clerk lookup succeeds)
+9. On next page load, `/api/verify-purchase` confirms server-side (checks userId first, then email fallback)
 
 ### 6.3 Authentication Flow
 1. Unauthenticated users can use scanner (free tier, no account needed)
@@ -327,15 +338,22 @@ Defined in `next.config.js`, allows:
 ## 9. Known Limitations & Future Work
 
 ### Current Limitations
-- Paddle webhook verification is implemented but doesn't handle edge cases like partial failures
 - No error monitoring (should add Sentry)
 - Landing page waitlist submit is mocked with setTimeout
 - Rate limiter falls back to in-memory on KV failure (resets on cold start)
-- No server-side PDF generation (uses client-side html2pdf.js)
+- Console debug logging for Paddle events is still enabled (remove `[paddle]` logs before final launch)
+- Favicon missing `sizes` and `type` fields in manifest (minor console warnings)
+
+### Fixed in 2026-03-30 session
+1. **Paddle checkout hidden behind paywall modal** — modal now uses `display: none` when checkout is loading
+2. **Paddle event callback not firing** — moved from inline `Checkout.open()` callback to global `initializePaddle()` level
+3. **Stale closure reopening paywall after payment** — added `paymentJustCompleted` local flag
+4. **Payment verification failing for some users** — `verify-purchase` now checks `purchase:{email}` as fallback when `user:{userId}` lookup fails
+5. **Deep-dive timeout** — Vercel Pro upgrade (60s), client timeout raised to 120s
 
 ### Recommended Next Steps
 1. **Add Sentry** for error monitoring (free tier)
-2. **Paddle webhook hardening** — add retry logic, dead letter queue
+2. **Remove Paddle debug logging** — remove all `console.log("[paddle]")` lines before public launch
 3. **Wire landing page waitlist** to Resend (same as leads API)
 4. **Add Upstash Redis** directly if Vercel KV pricing becomes an issue
 5. **Server-side PDF generation** for Assessment reports
