@@ -779,7 +779,14 @@ function VigilAI() {
   // ── CHANGE v6: PDF generation loading state ──
   const [pdfGenerating, setPdfGenerating] = useState(false);
   // ── CHANGE v7: Payment gating ──
-  const [hasPaid, setHasPaid] = useState(IS_DEV_UNLOCKED);
+  // Check localStorage for non-logged-in users who previously paid
+  const [hasPaid, setHasPaid] = useState(() => {
+    if (IS_DEV_UNLOCKED) return true;
+    if (typeof window !== "undefined") {
+      try { return localStorage.getItem("vigil_paid") === "true"; } catch (_) {}
+    }
+    return false;
+  });
   const [showPaywall, setShowPaywall] = useState(false);
   const [paywallFeature, setPaywallFeature] = useState("pdf"); // "pdf" or "deep_dive"
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -844,6 +851,7 @@ function VigilAI() {
       .then(data => {
         if (data.verified) {
           setHasPaid(true);
+          try { localStorage.setItem("vigil_paid", "true"); } catch (_) {}
           // Check if we have saved scan state from a checkout redirect
           try {
             const saved = sessionStorage.getItem("vigil_checkout_state");
@@ -883,6 +891,7 @@ function VigilAI() {
   handlePaddleSuccess.current = async () => {
     // IMMEDIATELY grant UI access — don't wait for webhook verification.
     setHasPaid(true);
+    try { localStorage.setItem("vigil_paid", "true"); } catch (_) {}
     setShowPaywall(false);
     setCheckoutLoading(false);
     checkoutInProgressRef.current = false;
@@ -936,6 +945,36 @@ function VigilAI() {
       // Silent — never block the user's flow
     }
   };
+
+  // ── Persist scan state to sessionStorage so it survives page reloads ──
+  useEffect(() => {
+    if (results) {
+      try {
+        sessionStorage.setItem("vigil_scan_state", JSON.stringify({
+          results, companyInfo, selectedSystems, systemDetails, deepDiveResults, step,
+        }));
+      } catch (_) {}
+    }
+  }, [results, deepDiveResults, step]);
+
+  // ── Restore scan state from sessionStorage on mount ──
+  useEffect(() => {
+    if (results) return; // Already have results, skip
+    try {
+      const saved = sessionStorage.getItem("vigil_scan_state");
+      if (saved) {
+        const state = JSON.parse(saved);
+        if (state.results) {
+          setResults(state.results);
+          if (state.companyInfo) setCompanyInfo(state.companyInfo);
+          if (state.selectedSystems) setSelectedSystems(state.selectedSystems);
+          if (state.systemDetails) setSystemDetails(state.systemDetails);
+          if (state.deepDiveResults) setDeepDiveResults(state.deepDiveResults);
+          if (state.step) setStep(state.step);
+        }
+      }
+    } catch (_) {}
+  }, []);
 
   // ── Post-payment PDF trigger (avoids race condition with async state update) ──
   const openPDFRef = useRef(null);
