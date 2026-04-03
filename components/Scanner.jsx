@@ -162,17 +162,14 @@ let _paddleEventHandler = null;
 
 async function loadPaddle() {
   if (paddleInstance) return paddleInstance;
-  console.log("[paddle] Initializing...", { env: PADDLE_ENV, tokenPrefix: PADDLE_CLIENT_TOKEN?.slice(0, 10) });
   try {
     paddleInstance = await initializePaddle({
       environment: PADDLE_ENV === "production" ? "production" : "sandbox",
       token: PADDLE_CLIENT_TOKEN,
       eventCallback: (event) => {
-        console.log("[paddle] Global event:", event.name || event.type || JSON.stringify(event).slice(0, 100));
         if (_paddleEventHandler) _paddleEventHandler(event);
       },
     });
-    console.log("[paddle] Initialized:", !!paddleInstance, paddleInstance);
   } catch (e) {
     console.error("[paddle] Init failed:", e);
     throw e;
@@ -1104,27 +1101,21 @@ function VigilAI() {
     }, 12000);
 
     try {
-      console.log("[paddle] Loading paddle instance...");
       const paddle = await loadPaddle();
       clearTimeout(safetyTimeout);
-      console.log("[paddle] Got instance, opening checkout...", { priceId: PADDLE_PRICE_ID });
       paddleInstanceRef.current = paddle;
       const userEmail = user?.emailAddresses?.[0]?.emailAddress;
-      console.log("[paddle] Customer email:", userEmail || "(none - not logged in)");
 
       // Set global event handler BEFORE opening checkout
       let paymentJustCompleted = false;
       _paddleEventHandler = (event) => {
-        console.log("[paddle] Event received:", event.name || event.type, JSON.stringify(event).slice(0, 300));
         const name = event.name || event.type || "";
         if (name === "checkout.completed" || name === "checkout.payment.complete" || name === "transaction.completed") {
-          console.log("[paddle] PAYMENT COMPLETED — unlocking features");
           paymentJustCompleted = true;
           if (paymentPollRef.current) { clearInterval(paymentPollRef.current); paymentPollRef.current = null; }
           handlePaddleSuccess.current();
         }
         if (name === "checkout.closed" || name === "checkout.close" || name === "checkout.dismissed") {
-          console.log("[paddle] Checkout closed/dismissed, paymentJustCompleted:", paymentJustCompleted);
           setCheckoutLoading(false);
           checkoutInProgressRef.current = false;
           if (!paymentJustCompleted) {
