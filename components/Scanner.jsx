@@ -850,14 +850,18 @@ function VigilAI() {
     "Checking Annex III high-risk criteria...",
     "Reviewing Article 50 transparency obligations...",
     "Assessing conformity assessment requirements...",
+    "Cross-referencing Article 5 prohibited practices...",
+    "Evaluating compliance gaps and cost estimates...",
+    "Building your compliance roadmap...",
     "Preparing your readiness score...",
+    "Almost there — finalising recommendations...",
   ];
 
   useEffect(() => {
     if (!loading) { setLoadingMsgIndex(0); return; }
     const interval = setInterval(() => {
       setLoadingMsgIndex(prev => (prev + 1) % LOADING_MESSAGES.length);
-    }, 4000);
+    }, 8000);
     return () => clearInterval(interval);
   }, [loading]);
 
@@ -1529,7 +1533,7 @@ function VigilAI() {
               <div style={{position:"absolute",top:0,left:0,height:"100%",width:"40%",borderRadius:"2px",background:"linear-gradient(90deg,#06B6D4,#6366F1)",animation:"loading-bar 2s ease-in-out infinite"}}/>
             </div>
             <div style={{fontSize:"14px",color:"#E2E8F0",fontWeight:500,marginBottom:"8px",minHeight:"20px",transition:"opacity 0.3s"}}>{LOADING_MESSAGES[loadingMsgIndex]}</div>
-            <div style={{fontSize:"12px",color:"#475569",marginTop:"8px"}}>Analysing {selectedSystems.length} system{selectedSystems.length!==1?"s":""} — typically takes 15–30 seconds</div>
+            <div style={{fontSize:"12px",color:"#475569",marginTop:"8px"}}>Analysing {selectedSystems.length} system{selectedSystems.length!==1?"s":""} — this takes 1–2 minutes for a thorough analysis</div>
           </div>}</div>)}
 
         {/* ═══ STEP 4: RESULTS ═══ */}
