@@ -1066,7 +1066,16 @@ function VigilAI() {
     // Start polling for payment confirmation as a fallback
     // This catches cases where Paddle's eventCallback doesn't fire
     if (isLoggedIn) {
+      let pollCount = 0;
       paymentPollRef.current = setInterval(async () => {
+        pollCount++;
+        // Stop polling after 60 seconds (20 attempts) to prevent infinite API calls
+        if (pollCount > 20) {
+          clearInterval(paymentPollRef.current);
+          paymentPollRef.current = null;
+          console.log("[payment] Polling stopped after 60s — will verify on next page load");
+          return;
+        }
         try {
           const res = await fetch("/api/verify-purchase", { method: "POST" });
           const data = await res.json();

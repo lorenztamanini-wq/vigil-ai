@@ -1,9 +1,53 @@
 import { checkRateLimit, getClientIP } from "@/lib/rate-limit";
 import { sanitize } from "@/lib/sanitize";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 
-export const maxDuration = 60; // Vercel max for Hobby plan
+export const maxDuration = 60; // Vercel Pro — required for Claude API calls
 
 export async function POST(request) {
+  // ── Server-side payment verification ──
+  // Deep dive is a paid feature — verify before consuming API resources
+  const IS_DEV_UNLOCKED = process.env.NEXT_PUBLIC_DEV_UNLOCK === "true";
+  if (!IS_DEV_UNLOCKED) {
+    const KV_AVAILABLE = !!(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
+    if (KV_AVAILABLE) {
+      try {
+        const { userId } = await auth();
+        const { kv } = await import("@vercel/kv");
+        let verified = false;
+
+        // Check 1: user record
+        if (userId) {
+          const userData = await kv.get(`user:${userId}`);
+          if (userData?.hasPaid) verified = true;
+        }
+
+        // Check 2: email fallback
+        if (!verified && userId) {
+          try {
+            const clerk = await clerkClient();
+            const user = await clerk.users.getUser(userId);
+            const email = user.emailAddresses?.[0]?.emailAddress?.toLowerCase()?.trim();
+            if (email) {
+              const purchaseByEmail = await kv.get(`purchase:${email}`);
+              if (purchaseByEmail) verified = true;
+            }
+          } catch (_) {}
+        }
+
+        // Check 3: localStorage-based payment (no auth) — trust rate limit as fallback
+        // If not logged in, we can't verify payment server-side, so we rely on rate limiting
+        if (!userId) verified = true; // allow but rate-limited
+
+        if (!verified) {
+          return Response.json({ error: "Assessment report required. Please purchase to access deep dive analysis." }, { status: 403 });
+        }
+      } catch (_) {
+        // If auth/KV fails, fall through to rate limiting
+      }
+    }
+  }
+
   // ── Body size limit ──
   const contentLength = parseInt(request.headers.get("content-length") || "0");
   if (contentLength > 100_000) return Response.json({ error: "Request too large." }, { status: 413 });

@@ -111,35 +111,44 @@ export async function POST(request) {
     if (email) {
       try {
         const { kv } = await import("@vercel/kv");
-        // Store by email as fallback
+        // Store by email — this is the critical record, must succeed
         await kv.set(`purchase:${email}`, "1", { ex: 60 * 60 * 24 * 365 });
         console.log("[WEBHOOK] Purchase stored for transaction:", transactionId);
 
         // Also store on user record if we can look up userId from email via Clerk
+        // This is awaited (not fire-and-forget) to ensure it completes before function exits
         const clerkSecretKey = process.env.CLERK_SECRET_KEY;
         if (clerkSecretKey && !clerkSecretKey.includes("placeholder")) {
-          fetch(`https://api.clerk.com/v1/users?email_address=${encodeURIComponent(email)}`, {
-            headers: { Authorization: `Bearer ${clerkSecretKey}` },
-          })
-            .then(r => r.json())
-            .then(async (users) => {
-              if (users[0]?.id) {
-                const clerkUserId = users[0].id;
-                const existing = await kv.get(`user:${clerkUserId}`) || {};
-                await kv.set(`user:${clerkUserId}`, {
-                  ...existing,
-                  hasPaid: true,
-                  orderId: transactionId || null,
-                  paidAt: new Date().toISOString(),
-                });
-                console.log("[WEBHOOK] Payment linked to Clerk userId:", clerkUserId);
-              }
-            })
-            .catch(err => console.error("[WEBHOOK] Clerk userId lookup failed:", err.message));
+          try {
+            const clerkRes = await fetch(`https://api.clerk.com/v1/users?email_address=${encodeURIComponent(email)}`, {
+              headers: { Authorization: `Bearer ${clerkSecretKey}` },
+            });
+            const users = await clerkRes.json();
+            if (users[0]?.id) {
+              const clerkUserId = users[0].id;
+              const existing = await kv.get(`user:${clerkUserId}`) || {};
+              await kv.set(`user:${clerkUserId}`, {
+                ...existing,
+                hasPaid: true,
+                orderId: transactionId || null,
+                paidAt: new Date().toISOString(),
+                email,
+              });
+              console.log("[WEBHOOK] Payment linked to Clerk userId:", clerkUserId);
+            }
+          } catch (clerkErr) {
+            // Non-critical — purchase:{email} is already stored as fallback
+            console.error("[WEBHOOK] Clerk userId lookup failed:", clerkErr.message);
+          }
         }
       } catch (err) {
-        console.error("[WEBHOOK] KV store error:", err.message);
+        // CRITICAL: KV write failed — return 500 so Paddle retries
+        console.error("[WEBHOOK] KV store FAILED — returning 500 for retry:", err.message);
+        return Response.json({ error: "Storage error" }, { status: 500 });
       }
+    } else {
+      console.error("[WEBHOOK] No email in transaction payload:", transactionId);
+      // Still return 200 — can't store without email, retrying won't help
     }
   }
 

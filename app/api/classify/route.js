@@ -1,6 +1,8 @@
 import { checkRateLimit, getClientIP } from "@/lib/rate-limit";
 import { sanitize } from "@/lib/sanitize";
 
+export const maxDuration = 60; // Vercel Pro — required for Claude API calls that take 20-40s
+
 export async function POST(request) {
   // ── Body size limit ──
   const contentLength = parseInt(request.headers.get("content-length") || "0");
