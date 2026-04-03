@@ -1,5 +1,5 @@
 export default function robots() {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://vigilaiact.com";
+  const baseUrl = "https://www.vigilaiact.com";
   return {
     rules: [
       {
