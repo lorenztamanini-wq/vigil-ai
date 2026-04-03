@@ -102,7 +102,7 @@ export default function PrivacyPolicy() {
 
           <Section id="who" title="1. Who We Are">
             <P><Strong>Data Controller:</Strong> Vigil AI<br />
-            Address: 24 A Riva Paradiso, Paradiso, 6900<br />
+            Address: Riva Paradiso 24 A, 6900 Paradiso<br />
             Switzerland<br />
             Email: vigilaiact@gmail.com</P>
             <P>If you have questions about how we process your data, contact us at vigilaiact@gmail.com.</P>
