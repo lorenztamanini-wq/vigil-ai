@@ -119,12 +119,15 @@ export default function RootLayout({ children }) {
           }}
         />
         {/* Plausible analytics — GDPR-friendly, EU-hosted.
-            Only fires when vigil_consent cookie is set (handled in Analytics module).
-            Replace data-domain with your actual domain after DNS setup. */}
+            Only fires when vigil_consent cookie is set (handled in Analytics module). */}
         <script
-          defer
-          data-domain="vigilaiact.com"
-          src="https://plausible.io/js/script.js"
+          async
+          src="https://plausible.io/js/pa-3phWoxdxyr-CM9QTa9osv.js"
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};plausible.init()`,
+          }}
         />
       </head>
       <body style={{ margin: 0, padding: 0 }}>
