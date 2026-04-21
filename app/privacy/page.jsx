@@ -1,4 +1,5 @@
 import Privacy from "@/components/Privacy";
+import { breadcrumbSchema } from "@/lib/breadcrumb";
 
 export const metadata = {
   title: "Privacy Policy",
@@ -6,6 +7,19 @@ export const metadata = {
   alternates: { canonical: "https://www.vigilaiact.com/privacy" },
 };
 
+const schema = breadcrumbSchema([
+  { name: "Home", url: "https://www.vigilaiact.com" },
+  { name: "Privacy Policy", url: "https://www.vigilaiact.com/privacy" },
+]);
+
 export default function Page() {
-  return <Privacy />;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      />
+      <Privacy />
+    </>
+  );
 }

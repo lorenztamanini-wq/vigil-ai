@@ -586,6 +586,12 @@ function VigilLandingInner() {
           </div>
         </Fade>
 
+        <Fade delay={0.06}>
+          <div style={{ fontSize: "12px", fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: "#64748B", marginBottom: "14px" }}>
+            EU AI Act Compliance Scanner
+          </div>
+        </Fade>
+
         <Fade delay={0.08}>
           <h1 style={{ fontFamily: S, fontSize: "clamp(34px, 5.5vw, 68px)", fontWeight: 400, lineHeight: 1.1, letterSpacing: "-0.03em", maxWidth: "780px", margin: "0 0 20px" }}>
             Is your company ready<br />for the{" "}

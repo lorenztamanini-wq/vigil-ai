@@ -1,6 +1,6 @@
 export default function sitemap() {
   const baseUrl = "https://www.vigilaiact.com";
-  const now = new Date("2026-04-03");
+  const now = new Date("2026-04-21");
   return [
     { url: baseUrl, lastModified: now, changeFrequency: "weekly", priority: 1 },
     { url: `${baseUrl}/scanner`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
